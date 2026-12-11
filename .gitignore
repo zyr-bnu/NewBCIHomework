@@ -1,0 +1,46 @@
+# ---- WorkBuddy（仓库根这一层只保留 skills；记忆/会话数据不入库）----
+/.workbuddy/*
+!/.workbuddy/skills/
+.rid
+
+# ---- 临时诊断产物（不入库）----
+/_scratch/
+/_*.txt
+*.log
+.tmp/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# ---- 编辑器个人配置 ----
+.vscode/
+
+# ---- 实验数据（本机留存，不入库）----
+# 精确路径：不能用 **/storage/，否则会误伤 backend/storage/recorder.py 源码目录
+/BCIhomework/focus-monopoly/data/
+/BCIhomework/focus-monopoly/storage/
+*.bdf
+*.edf
+*.csv
+*.sqlite
+*.db
+*.jsonl
+**/config/local.json
+**/config/local.json.bak-*
+
+# ---- 大体积媒体 ----
+*.mp4
+*.mov
+*.avi
+
+# ---- 系统垃圾 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 厂商手册（版权归江西杰联，不随仓库分发）----
+脑电生物反馈仪说明书*.pdf

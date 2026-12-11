@@ -1,0 +1,7 @@
+# 运行 demo 与 BDF 回放所需
+numpy>=1.24
+scipy>=1.10
+
+# 只有「HID 直读真机」才需要，装不上不影响 BDF 路径
+# pip install hidapi
+# hidapi>=0.14

@@ -1,0 +1,1768 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>专注力大富翁 · 北京</title>
+<style>
+  :root{
+    --bg:#0d0f14; --panel:#161a23; --panel2:#1c212c; --line:#272d3a;
+    --txt:#e7eaf2; --dim:#8d95a8; --dim2:#636b7d;
+    --gold:#d9a441; --ok:#3fae74; --warn:#e2a03c; --bad:#dd5f58;
+    --board:#3a3428; --cell:#fbf7ee; --ink:#2a2a2a;
+    --cw: min( calc((100vw - 40px) / 10), calc((100vh - 122px) / 6) );
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;overflow:hidden;}
+  body{
+    background:radial-gradient(1200px 600px at 50% -10%, #1a2030, #0d0f14 70%);
+    color:var(--txt);
+    font:13px/1.5 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    user-select:none;-webkit-user-select:none;
+  }
+  .app{height:100%;display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 20px 10px;}
+
+  /* ---------- header ---------- */
+  header{display:flex;align-items:center;gap:10px;width:100%;max-width:calc(var(--cw)*10);}
+  .logo{font-size:15px;font-weight:800;letter-spacing:.1em;color:var(--gold);}
+  .logo small{font-weight:400;font-size:10px;color:var(--dim2);letter-spacing:.16em;margin-left:6px;}
+  .src{font-size:10.5px;color:var(--dim2);border:1px dashed var(--line);border-radius:20px;padding:2px 9px;}
+  .spacer{flex:1;}
+  .btn{
+    background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+    border-radius:8px;padding:5px 11px;font-size:11.5px;cursor:pointer;
+    transition:.14s border-color,.14s background;
+  }
+  .btn:hover{border-color:#3a4356;background:#222835;}
+  .btn.primary{background:var(--gold);border-color:var(--gold);color:#231a08;font-weight:700;}
+  .btn.primary:hover{background:#e3b155;}
+  .btn.ghost{background:transparent;}
+  .btn:disabled{opacity:.35;cursor:not-allowed;}
+
+  /* ---------- board ---------- */
+  .board{
+    width:calc(var(--cw)*10);height:calc(var(--cw)*6);
+    display:grid;grid-template-columns:repeat(10,1fr);grid-template-rows:repeat(6,1fr);
+    gap:2px;padding:2px;background:var(--board);border-radius:10px;
+    box-shadow:0 18px 60px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.05);
+    position:relative;flex:0 0 auto;margin-top:2px;
+  }
+  .cell{
+    position:relative;background:var(--cell);color:var(--ink);
+    border-radius:3px;overflow:hidden;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:3px 3px;line-height:1.12;text-align:center;
+    transition:box-shadow .18s, background .25s, color .25s;
+  }
+  .cell .ico{font-size:calc(var(--cw)*.27);line-height:1;opacity:.5;margin-bottom:1px;}
+  .cell .nm{font-size:calc(var(--cw)*.125);font-weight:700;letter-spacing:-.01em;
+    word-break:break-all;text-wrap:balance;}
+  .cell .pr{font-size:calc(var(--cw)*.10);color:#8a7f6a;font-variant-numeric:tabular-nums;margin-top:1px;}
+  .cell .tag{
+    position:absolute;left:3px;top:1px;font-size:calc(var(--cw)*.095);font-weight:700;
+    opacity:0;letter-spacing:.02em;
+  }
+  .cell .lv{
+    position:absolute;right:3px;top:1px;font-size:calc(var(--cw)*.095);font-weight:800;
+    opacity:0;font-variant-numeric:tabular-nums;
+  }
+  .cell.special{background:#f3ecdc;}
+  .cell.owned{
+    background:var(--own);color:#fff;
+    box-shadow:inset 0 0 0 2px rgba(255,255,255,.5), inset 0 -18px 24px rgba(0,0,0,.18);
+  }
+  .cell.owned .tag,.cell.owned .lv{opacity:.95;text-shadow:0 1px 2px rgba(0,0,0,.35);}
+  .cell.owned .pr{color:rgba(255,255,255,.88);text-shadow:0 1px 2px rgba(0,0,0,.3);}
+  .cell.owned .ico{opacity:.85;}
+  .cell.here{box-shadow:inset 0 0 0 3px var(--gold), 0 0 14px rgba(217,164,65,.45);}
+  .cell.corner{background:#efe6d2;}
+  .cell.corner .nm{font-size:calc(var(--cw)*.088);}
+
+  /* ---------- center ---------- */
+  .center{
+    grid-area:2 / 2 / 6 / 10;
+    display:flex;flex-direction:column;
+    background:linear-gradient(158deg,#f8f2e3,#ece3cd 62%,#e4d9c0);
+    border:1px solid #d5cab2;border-radius:5px;overflow:hidden;
+    padding:clamp(8px,1.4vh,18px) clamp(10px,1.6vw,26px);
+    gap:clamp(6px,1.1vh,12px);
+  }
+  /* 上半区：左上留给事件播报，右下一张小资产表 */
+  .topzone{flex:1 1 auto;min-height:0;display:flex;align-items:flex-end;
+    gap:clamp(10px,1.5vw,22px);}
+  .evzone{flex:1 1 auto;min-width:0;align-self:stretch;display:flex;flex-direction:column;}
+  .evhead{display:flex;align-items:center;gap:10px;flex:0 0 auto;}
+  .evtitle{font-size:clamp(8.5px,.68vw,9.5px);letter-spacing:.26em;color:#a1937a;}
+  .evmore{
+    margin-left:auto;border:1px solid rgba(150,132,96,.5);background:rgba(255,255,255,.5);
+    color:#6b5f49;border-radius:20px;padding:3px 11px;font:inherit;
+    font-size:clamp(9px,.72vw,10.5px);letter-spacing:.04em;cursor:pointer;white-space:nowrap;
+    transition:.14s background,.14s border-color,.14s color;
+  }
+  .evmore:hover{background:#fffdf4;border-color:#c9a24a;color:#3c3428;}
+
+  /* 事件栏：一次只显示一条，新的把旧的顶上去。
+     字号放到 clamp(15,…,23px)、并在整块左上方区域里垂直居中——它现在
+     是这个区域的主角，不是角落里的跑马灯。 */
+  .evlog{
+    position:relative;flex:0 0 auto;min-width:0;
+    margin:clamp(8px,2.6vh,22px) 0 auto;
+    font-size:clamp(16px,1.82vw,26px);height:1.5em;overflow:hidden;
+  }
+  .evrow{
+    position:absolute;left:0;right:0;top:0;
+    font-size:1em;line-height:1.5em;font-weight:700;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    transform:translateY(120%);opacity:0;
+    transition:transform .36s cubic-bezier(.22,.85,.25,1), opacity .3s ease;
+  }
+  .evrow.in{transform:translateY(0);opacity:1;}
+  .evrow.out{transform:translateY(-120%);opacity:0;}
+
+  .assetbox{
+    flex:0 0 auto;align-self:flex-end;
+    min-width:clamp(158px,15.5vw,216px);
+    background:rgba(255,255,255,.48);
+    border:1px solid rgba(150,132,96,.3);border-radius:8px;
+    padding:7px 10px 8px;
+  }
+  .abox-head{display:flex;align-items:center;gap:6px;padding-bottom:3px;margin-bottom:3px;
+    border-bottom:1px solid rgba(150,132,96,.22);
+    font-size:clamp(8px,.62vw,9px);letter-spacing:.14em;color:#a1937a;}
+  .abox-head .c{flex:1;text-align:right;}
+  .abox-head .t{flex:0 0 auto;min-width:46px;text-align:right;}
+  .arow{display:flex;align-items:center;gap:6px;padding:2px 0;border-radius:4px;
+    font-size:clamp(9.5px,.76vw,11px);color:#5c5344;}
+  .arow i{width:7px;height:7px;border-radius:50%;flex:0 0 7px;}
+  .arow .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .arow .cash{flex:0 0 auto;color:#a1937a;font-variant-numeric:tabular-nums;font-size:.92em;}
+  .arow .tot{flex:0 0 auto;min-width:46px;text-align:right;font-weight:800;color:#3c3428;
+    font-variant-numeric:tabular-nums;}
+  .arow.act{background:rgba(217,164,65,.18);}
+  .arow.dead{opacity:.42;}
+
+  .statrow{display:flex;align-items:center;gap:clamp(8px,1.4vw,20px);flex:0 0 auto;
+    border-top:1px dashed rgba(150,132,96,.38);padding-top:clamp(4px,.8vh,8px);}
+  .roundbox{display:flex;align-items:baseline;gap:7px;}
+  .rlabel{font-size:clamp(9px,.72vw,10px);letter-spacing:.24em;color:#a1937a;}
+  .roundbox b{font-size:clamp(18px,1.9vw,27px);font-weight:800;color:#3c3428;line-height:1;
+    font-variant-numeric:tabular-nums;}
+  .roundbox small{font-size:clamp(11px,.92vw,13px);font-weight:700;color:#9c8f76;
+    font-variant-numeric:tabular-nums;}
+  .turnpill{
+    margin-left:auto;display:flex;align-items:center;gap:7px;
+    padding:4px 13px;border-radius:20px;
+    background:rgba(255,255,255,.62);border:1px solid rgba(150,132,96,.35);
+    font-size:clamp(10px,.84vw,12px);
+  }
+  .turnpill i{width:9px;height:9px;border-radius:50%;flex:0 0 9px;
+    box-shadow:0 0 0 2px rgba(255,255,255,.75);}
+  .turnpill b{font-weight:800;color:#3c3428;white-space:nowrap;}
+
+  .rollzone{flex:0 0 auto;display:flex;align-items:center;gap:clamp(10px,1.6vw,22px);
+    height:clamp(70px,12vh,116px);}
+  .die{
+    width:clamp(62px,7.8vw,96px);height:clamp(62px,7.8vw,96px);border-radius:clamp(13px,1.7vw,20px);
+    background:linear-gradient(160deg,#fffdf6,#d9cfb6);color:#241f16;
+    display:flex;align-items:center;justify-content:center;flex:0 0 auto;
+    font-size:clamp(28px,3.6vw,48px);font-weight:800;line-height:1;
+    font-variant-numeric:tabular-nums;
+    box-shadow:0 8px 20px rgba(80,64,32,.28), inset 0 -3px 0 rgba(0,0,0,.09);
+  }
+  .die.spin{animation:spin .9s linear infinite;}
+  .die.roll{animation:shake .5s ease-out;}
+  @keyframes spin{from{transform:rotate(0);}to{transform:rotate(360deg);}}
+  @keyframes shake{
+    0%{transform:rotate(0) scale(1);}20%{transform:rotate(-14deg) scale(1.14);}
+    45%{transform:rotate(11deg) scale(1.06);}70%{transform:rotate(-5deg) scale(1.02);}
+    100%{transform:rotate(0) scale(1);}
+  }
+  .gaugewrap{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
+  .gaugebar{
+    position:relative;height:clamp(13px,1.8vh,20px);border-radius:10px;overflow:hidden;
+    background:rgba(120,105,78,.22);border:1px solid rgba(150,132,96,.35);
+  }
+  .gfill{
+    position:absolute;left:0;top:0;bottom:0;width:0%;
+    background:linear-gradient(90deg,#c2a04a,#3fae74);
+    border-radius:9px;transition:width .12s linear;
+  }
+  .gfill.low{background:linear-gradient(90deg,#c98a4a,#c2554d);}
+  .gaugebar .tick{position:absolute;top:-2px;bottom:-2px;width:0;border-left:2px dashed rgba(60,52,40,.55);}
+  .gaugebar .tick.te{border-color:rgba(45,95,143,.85);}
+  .gaugebar .tick.tx{border-color:rgba(45,95,143,.45);}
+  .gline{display:flex;gap:10px;font-size:clamp(9px,.74vw,10.5px);color:#8a7c62;
+    font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;}
+  .gline b{color:#3c3428;font-weight:700;}
+  .gline .thsrc{color:#8f7a4e;border:1px solid rgba(150,132,96,.4);border-radius:9px;
+    padding:0 5px;font-size:clamp(8px,.66vw,9.5px);line-height:1.5;}
+  .rollbtn{
+    flex:0 0 auto;min-width:clamp(96px,10vw,132px);height:clamp(40px,5.2vh,54px);
+    border-radius:12px;border:1px solid #8d7133;
+    background:linear-gradient(180deg,#e8bb5c,#cf9b33);color:#2a1f06;
+    font-size:clamp(11px,1vw,13px);font-weight:800;cursor:pointer;letter-spacing:.04em;
+    transition:.14s filter,.14s transform;
+  }
+  .rollbtn:hover:not(:disabled){filter:brightness(1.07);}
+  .rollbtn:active:not(:disabled){transform:translateY(1px);}
+  .rollbtn.stop{background:linear-gradient(180deg,#7fbf98,#3fae74);border-color:#2f7d55;color:#08221a;}
+  .rollbtn.again{background:linear-gradient(180deg,#8fb6e8,#4a80c8);border-color:#2f5c96;color:#06192e;}
+  .rollbtn:disabled{opacity:.42;cursor:not-allowed;}
+  .compstrip{position:absolute;opacity:0;pointer-events:none;}
+
+  /* 结算条：掷骰完成后贴在掷骰区上方 */
+  .resultbar{
+    display:flex;gap:clamp(6px,1vw,14px);align-items:center;flex-wrap:wrap;
+    font-size:clamp(9px,.75vw,10.5px);color:#7a6d57;
+  }
+  .resultbar .k{display:flex;align-items:center;gap:4px;}
+  .resultbar .bar{width:clamp(28px,3vw,44px);height:5px;border-radius:3px;background:rgba(120,105,78,.22);overflow:hidden;}
+  .resultbar .bar i{display:block;height:100%;border-radius:3px;}
+  .resultbar .p{font-weight:800;color:#3c3428;font-size:clamp(12px,1.1vw,15px);}
+  .resultbar .why{color:#8a7c62;}
+
+  /* ---------- pawns ---------- */
+  .pawns{position:absolute;inset:0;pointer-events:none;z-index:8;}
+  .pawn{
+    position:absolute;left:0;top:0;
+    width:calc(var(--cw)*.18);height:calc(var(--cw)*.18);border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-size:calc(var(--cw)*.098);font-weight:800;line-height:1;color:#fff;
+    border:2px solid rgba(255,255,255,.92);
+    box-shadow:0 2px 6px rgba(0,0,0,.45), inset 0 -1px 2px rgba(0,0,0,.28);
+    text-shadow:0 1px 1px rgba(0,0,0,.35);
+    transition:transform .13s linear;will-change:transform;
+  }
+  .pawn.active{box-shadow:0 0 0 2px var(--gold),0 3px 10px rgba(0,0,0,.5);animation:bob 1.1s ease-in-out infinite;}
+  @keyframes bob{0%,100%{margin-top:0;}50%{margin-top:-3px;}}
+
+  /* ---------- modals ---------- */
+  .modal-back{
+    position:fixed;inset:0;background:rgba(8,10,14,.62);backdrop-filter:blur(2px);
+    display:none;align-items:center;justify-content:center;z-index:60;
+  }
+  .modal-back.on{display:flex;}
+  .modal{
+    min-width:280px;max-width:min(560px,90vw);
+    background:linear-gradient(170deg,#1b212c,#141821);
+    border:1px solid #2d3543;border-radius:16px;padding:18px 20px 16px;
+    box-shadow:0 24px 70px rgba(0,0,0,.6);
+    animation:pop .22s ease-out;
+  }
+  @keyframes pop{from{opacity:0;transform:translateY(10px) scale(.98);}to{opacity:1;transform:none;}}
+  .mtitle{font-size:15px;font-weight:800;letter-spacing:.04em;margin-bottom:2px;}
+  .msub{font-size:11px;color:var(--dim2);margin-bottom:12px;}
+  .mbody{font-size:12.5px;line-height:1.65;color:#c3cad8;}
+  .mbody b{color:var(--gold);}
+  .mrow{display:flex;gap:8px;margin-top:16px;}
+  .mrow .btn{flex:1;padding:8px 12px;font-size:12.5px;}
+  .mclose{margin-top:12px;text-align:right;}
+  .mlist{display:flex;flex-direction:column;gap:6px;max-height:230px;overflow-y:auto;margin-top:8px;}
+  .mitem{
+    display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px;
+    background:#1e2430;border:1px solid #2b3240;font-size:12px;
+  }
+  .mitem .nm{flex:1;font-weight:600;}
+  .mitem .lv{font-size:10px;color:var(--dim2);}
+  .mitem button{
+    border:1px solid #3a4356;background:#242b39;color:var(--txt);
+    border-radius:7px;padding:4px 10px;font-size:11px;cursor:pointer;
+  }
+  .mitem button:hover{background:#2d3546;}
+  .wheelbox{display:flex;align-items:center;gap:14px;}
+  .wheel{
+    width:96px;height:96px;border-radius:50%;flex:0 0 96px;position:relative;
+    background:conic-gradient(#d9a441 0 60deg,#c98a4a 60deg 120deg,#8aa87e 120deg 180deg,
+      #6f97b8 180deg 240deg,#a98ac0 240deg 300deg,#7b8496 300deg 360deg);
+    box-shadow:inset 0 0 0 3px #2a3140, 0 6px 18px rgba(0,0,0,.45);
+    transition:transform 1.8s cubic-bezier(.15,.85,.2,1);
+  }
+  .wheel::after{
+    content:"";position:absolute;left:50%;top:-5px;transform:translateX(-50%);
+    border-left:7px solid transparent;border-right:7px solid transparent;
+    border-top:12px solid var(--gold);
+  }
+  .wheel .hub{
+    position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;
+    border-radius:50%;background:#1b212c;box-shadow:inset 0 0 0 2px #3a4356;
+  }
+  .rank{display:flex;flex-direction:column;gap:6px;margin-top:10px;}
+  .rankrow{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px;
+    background:#1e2430;border:1px solid #2b3240;font-size:12.5px;}
+  .rankrow.first{border-color:var(--gold);background:rgba(217,164,65,.12);}
+  .rankrow i{width:8px;height:8px;border-radius:50%;display:block;flex:0 0 8px;}
+  .rankrow .n{flex:1;}
+  .rankrow .v{font-variant-numeric:tabular-nums;font-weight:700;}
+
+  /* 开局弹窗：只填一个数字 */
+  .roundinput{display:flex;align-items:center;gap:11px;margin-top:16px;}
+  .roundinput input{
+    flex:0 0 auto;width:132px;background:#0f131b;border:1px solid #2d3543;border-radius:10px;
+    color:var(--txt);font:inherit;font-size:30px;font-weight:800;text-align:center;
+    padding:7px 10px;font-variant-numeric:tabular-nums;outline:none;
+    -webkit-appearance:none;appearance:textfield;transition:.14s border-color,.14s box-shadow;
+  }
+  .roundinput input::-webkit-outer-spin-button,
+  .roundinput input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+  .roundinput input:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(217,164,65,.16);}
+  .roundinput span{font-size:13px;color:var(--dim);}
+  .mhint{margin-top:9px;font-size:11.5px;color:var(--dim2);}
+
+  /* 完整记录 */
+  .logmodal{width:min(660px,92vw);max-height:min(78vh,640px);display:flex;flex-direction:column;}
+  .loglist{
+    flex:1 1 auto;min-height:140px;overflow-y:auto;margin-top:8px;
+    display:flex;flex-direction:column;gap:1px;padding-right:6px;
+  }
+  .loglist::-webkit-scrollbar{width:8px;}
+  .loglist::-webkit-scrollbar-thumb{background:#333c4b;border-radius:4px;}
+  .logrow{display:flex;gap:8px;padding:4px 6px;border-radius:6px;font-size:12px;line-height:1.5;}
+  .logrow:nth-child(odd){background:rgba(255,255,255,.035);}
+  .logrow .rd{flex:0 0 26px;color:var(--dim2);font-size:10px;font-variant-numeric:tabular-nums;
+    padding-top:1px;}
+  .logrow i{flex:0 0 7px;width:7px;height:7px;border-radius:50%;margin-top:6px;}
+  .logrow .tx{flex:1;min-width:0;color:#bfc7d6;word-break:break-word;}
+  .logrow.k-money .tx{color:#e0c07a;}
+  .logrow.k-roll .tx{color:#8cc6e8;font-weight:600;}
+  .logrow.k-card .tx{color:#bda6e0;}
+  .logrow.k-danger .tx{color:#e79089;font-weight:600;}
+  .logrow.k-warn .tx{color:#e2b76a;}
+  .logempty{padding:18px 0;text-align:center;color:var(--dim2);font-size:12px;}
+
+  /* ---------- 小游戏 ---------- */
+  .mglayer{
+    position:fixed;inset:0;z-index:70;display:none;
+    align-items:center;justify-content:center;
+    background:radial-gradient(900px 520px at 50% 40%,rgba(20,26,38,.94),rgba(6,8,12,.97));
+  }
+  .mglayer.on{display:flex;}
+  .mgcard{display:flex;flex-direction:column;align-items:center;gap:10px;}
+  .mgtitle{font-size:15px;font-weight:800;letter-spacing:.16em;color:var(--gold);}
+  .mgsub{font-size:11.5px;color:var(--dim);text-align:center;max-width:420px;line-height:1.6;}
+
+  /* 赛车 */
+  .track{
+    position:relative;width:360px;height:392px;border-radius:14px;overflow:hidden;
+    background:linear-gradient(180deg,#1a2130,#121722);
+    border:1px solid #2b3444;
+    box-shadow:0 16px 50px rgba(0,0,0,.55), inset 0 0 60px rgba(70,110,170,.12);
+  }
+  .track .lane{
+    position:absolute;top:0;bottom:0;width:1px;
+    background:repeating-linear-gradient(180deg,rgba(150,175,215,.35) 0 14px,transparent 14px 30px);
+  }
+  .track .ob{
+    position:absolute;width:56px;height:26px;margin-left:-28px;border-radius:6px;
+    background:linear-gradient(180deg,#b34a44,#7c2b28);
+    border:1px solid #d9796f;
+    box-shadow:0 3px 10px rgba(0,0,0,.5);
+    transition:top .12s linear;
+  }
+  .track .ob.decoy{opacity:.5;}
+  .track .car{
+    position:absolute;bottom:10px;width:44px;height:56px;margin-left:-22px;
+    border-radius:9px 9px 12px 12px;
+    background:linear-gradient(180deg,#7fd0a0,#2f8f63);
+    border:2px solid #bff0d4;
+    box-shadow:0 0 22px rgba(63,174,116,.55);
+    transition:left .22s cubic-bezier(.2,.9,.2,1);
+    display:flex;align-items:center;justify-content:center;
+    color:#0c241a;font-size:16px;font-weight:900;
+  }
+  .track .prompt{
+    position:absolute;left:0;right:0;bottom:0;text-align:center;
+    font-size:12px;font-weight:700;letter-spacing:.1em;color:#cfe4ff;
+  }
+  .mgprompt{
+    height:34px;display:flex;align-items:center;justify-content:center;
+    font-size:20px;font-weight:900;letter-spacing:.16em;color:#e9f3ff;
+    text-shadow:0 2px 16px rgba(90,150,230,.65);
+  }
+  .mgprog{width:360px;height:7px;border-radius:4px;background:#222a38;overflow:hidden;border:1px solid #2b3444;}
+  .mgprog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4a8fd4,#7fd6a0);transition:width .12s linear;}
+  .track .fb{
+    position:absolute;left:0;right:0;top:44%;text-align:center;font-size:44px;
+    font-weight:900;opacity:0;
+  }
+  .track .fb.ok{color:#7fd6a0;animation:fbIn .55s ease-out;}
+  .track .fb.miss{color:#e0827a;animation:fbIn .55s ease-out;}
+  @keyframes fbIn{0%{opacity:0;transform:scale(.7);}30%{opacity:1;transform:scale(1.1);}100%{opacity:0;transform:scale(1.25);}}
+
+  /* 拔河 */
+  .rope{position:relative;width:560px;height:130px;}
+  .rope .base{
+    position:absolute;left:0;right:0;top:61px;height:10px;border-radius:5px;
+    background:linear-gradient(90deg,#3a4356,#5a6579,#3a4356);
+  }
+  .rope .zone{
+    position:absolute;top:48px;height:36px;border-radius:9px;
+    border:1px dashed rgba(217,164,65,.6);background:rgba(217,164,65,.12);
+  }
+  .rope .mid{position:absolute;top:42px;width:2px;height:48px;background:rgba(160,180,210,.28);}
+  .rope .knot{
+    position:absolute;top:48px;width:36px;height:36px;margin-left:-18px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#ffe6a8,#d9a441 60%,#8a6620);
+    box-shadow:0 0 24px rgba(217,164,65,.65), inset 0 -3px 6px rgba(0,0,0,.25);
+    transition:left .1s linear;
+  }
+  .rope .side{
+    position:absolute;top:22px;font-size:11px;letter-spacing:.12em;color:var(--dim2);
+  }
+  .forceline{display:flex;gap:16px;font-size:11.5px;color:var(--dim);}
+  .forceline b{font-variant-numeric:tabular-nums;color:#e7eaf2;}
+  .holdbar{width:560px;height:10px;border-radius:5px;background:#222a38;overflow:hidden;border:1px solid #2b3444;}
+  .holdbar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#3fae74,#8fd6ab);transition:width .12s linear;}
+  .mgfoot{font-size:11px;color:var(--dim2);}
+  .mgresult{
+    display:flex;flex-direction:column;align-items:center;gap:8px;
+    padding:6px 0 2px;
+  }
+  .mgresult .big{font-size:22px;font-weight:900;letter-spacing:.06em;}
+  .mgresult .big.ok{color:#7fd6a0;}
+  .mgresult .big.bad{color:#e0827a;}
+
+  /* ---------- toasts ---------- */
+  .toasts{position:fixed;left:50%;transform:translateX(-50%);top:52px;z-index:90;
+    display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;}
+  .toast{
+    background:rgba(24,29,39,.97);border:1px solid var(--line);
+    border-left:3px solid var(--dim);border-radius:8px;padding:6px 14px;
+    font-size:11.5px;box-shadow:0 8px 26px rgba(0,0,0,.55);
+    max-width:min(560px,72vw);line-height:1.4;animation:pop .25s ease-out;
+  }
+  .toast.ok{border-left-color:var(--ok);}
+  .toast.warn{border-left-color:var(--warn);}
+  .toast.info{border-left-color:#4a8fd4;}
+
+  .foot{font-size:10.5px;color:var(--dim2);letter-spacing:.02em;}
+  .foot kbd{font:inherit;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--dim);}
+
+  /* ---------- 开局前基线 ---------- */
+  .pglayer{
+    position:fixed;inset:0;z-index:120;display:none;
+    align-items:center;justify-content:center;
+    background:radial-gradient(900px 500px at 50% 30%, rgba(26,32,48,.96), rgba(8,10,14,.98));
+    backdrop-filter:blur(3px);
+  }
+  .pglayer.on{display:flex;}
+  .pgcard{
+    width:min(620px,92vw);background:var(--panel);border:1px solid var(--line);
+    border-radius:16px;padding:26px 30px 22px;
+    box-shadow:0 30px 90px rgba(0,0,0,.7), inset 0 0 0 1px rgba(255,255,255,.03);
+    display:flex;flex-direction:column;gap:14px;
+  }
+  .pgsteps{display:flex;gap:6px;}
+  .pgsteps i{
+    flex:1;height:3px;border-radius:2px;background:#2a3140;transition:.3s background;
+  }
+  .pgsteps i.done{background:rgba(217,164,65,.55);}
+  .pgsteps i.now{background:var(--gold);}
+  .pgtag{font-size:10.5px;letter-spacing:.16em;color:var(--dim2);text-transform:uppercase;}
+  .pgtitle{font-size:26px;font-weight:900;letter-spacing:.04em;color:#f3eee1;}
+  .pghint{font-size:13.5px;line-height:1.75;color:var(--dim);min-height:48px;}
+  .pgbar{height:8px;border-radius:4px;background:#20262f;overflow:hidden;border:1px solid var(--line);}
+  .pgbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#b1832c,#e9c46a);transition:width .18s linear;}
+  .pgrow{display:flex;align-items:baseline;gap:10px;}
+  .pgtimer{font-size:34px;font-weight:900;font-variant-numeric:tabular-nums;color:var(--gold);letter-spacing:.02em;}
+  .pgtimer small{font-size:12px;font-weight:500;color:var(--dim2);margin-left:6px;letter-spacing:.06em;}
+  .pglive{margin-left:auto;text-align:right;font-size:11px;color:var(--dim2);}
+  .pglive b{font-size:19px;color:#e7eaf2;font-variant-numeric:tabular-nums;margin-left:4px;}
+  .pgtip{font-size:11px;color:var(--dim2);border-top:1px solid var(--line);padding-top:10px;line-height:1.6;}
+  .pgres{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:12px;}
+  .pgres div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;}
+  .pgres span{display:block;font-size:10px;color:var(--dim2);letter-spacing:.08em;}
+  .pgres b{font-size:15px;font-variant-numeric:tabular-nums;}
+  .pgverdict{
+    font-size:12.5px;line-height:1.6;border-radius:8px;padding:9px 11px;
+    background:rgba(217,164,65,.08);border:1px solid rgba(217,164,65,.3);color:#e7d7a8;
+  }
+  .pgverdict.ok{background:rgba(63,174,116,.1);border-color:rgba(63,174,116,.35);color:#a7e3c1;}
+  .pgverdict.bad{background:rgba(221,95,88,.1);border-color:rgba(221,95,88,.35);color:#f0b3ae;}
+  .pgbtnrow{display:flex;gap:10px;justify-content:flex-end;}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">专注力大富翁<small>FOCUS MONOPOLY · BEIJING</small></div>
+    <div class="src" id="hSrc">连接中…</div>
+    <div class="rhud" id="rhud">
+      <span class="rk">ROUND</span>
+      <b id="rhNow">–</b><span class="rtot">/ <span id="rhMax">10</span></span>
+      <span class="rdots" id="rhDots"></span>
+      <span class="rsep"></span>
+      <span class="rsub" id="rhSub">未开局</span>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn ghost" id="btnCalc">校准阈值</button>
+    <button class="btn ghost" id="btnPoor">模拟接触不良</button>
+    <button class="btn ghost" id="btnReset">重开一局</button>
+  </header>
+  <div class="board" id="board"></div>
+  <div class="foot" id="footHint">
+    <kbd>空格</kbd> 保持专注 · <kbd>←</kbd><kbd>→</kbd> 赛车变道 · <kbd>Esc</kbd> 放弃检定
+  </div>
+</div>
+
+<div class="modal-back" id="modalBack"><div class="modal" id="modalBox"></div></div>
+
+<div class="pglayer" id="pgLayer"><div class="pgcard" id="pgCard"></div></div>
+
+<div class="modal-back" id="logBack"><div class="modal logmodal" id="logBox"></div></div>
+
+<div class="mglayer" id="mgLayer">
+  <div class="mgcard" id="mgCard"></div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+"use strict";
+
+/* ============================== 常量 ============================== */
+const ICON = {
+  go:"🏁", jail:"🚧", free:"🅿", gotojail:"🚨", fate:"❓",
+  gas:"⛽", hotel:"🏨", minigame:"🎮"
+};
+const MARKS = ["你","α","β","γ"];
+const COMP = [
+  ["q","水平","#4a8fd4"], ["d","持续","#3fae74"],
+  ["s","稳定","#c39a3e"], ["r","收官","#b06bc4"]
+];
+
+let BOARD = [];
+let S = null;
+
+/* 只在数据真的变了才重绘。SSE 每秒推 10 帧，如果每帧都 innerHTML 重建，
+   按钮会在 pointerdown 和 pointerup 之间被换掉——click 就丢了。 */
+const _sig = {};
+function repaint(key, sig, fn){
+  if(_sig[key] === sig) return;
+  _sig[key] = sig;
+  fn();
+}
+
+const $ = id => document.getElementById(id);
+const money = n => "¥" + Math.round(n).toLocaleString("en-US");
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function post(path, body){
+  try{
+    await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(body || {})});
+  }catch(e){ /* 断线时静默，SSE 会自动重连 */ }
+}
+function isRaw(){ return !!(S && S.device && S.device.kind === "raw"); }
+
+/* 28 格走在 10×6 的外圈上：底边 0–9 → 右边 10–14 → 顶边 15–23 → 左边 24–27 */
+function cellPos(i){
+  if(i <= 9)  return {r:6, c:i+1};
+  if(i <= 14) return {r:15-i, c:10};
+  if(i <= 23) return {r:1, c:24-i};
+  return {r:i-22, c:1};
+}
+
+/* ============================== 棋盘 ============================== */
+const cellEls = [];
+let pawnLayer = null;
+
+function buildBoard(){
+  const b = $("board");
+  b.innerHTML = "";
+
+  const center = document.createElement("div");
+  center.className = "center";
+  center.innerHTML =
+    '<div class="topzone">'
+    +   '<div class="evzone">'
+    +     '<div class="evhead">'
+    +       '<span class="evtitle">EVENT</span>'
+    +       '<button class="evmore" id="evMore">全部记录</button>'
+    +     '</div>'
+    +     '<div class="evlog" id="evlog"></div>'
+    +   '</div>'
+    +   '<div class="assetbox" id="assetBox"></div>'
+    + '</div>'
+    + '<div class="statrow">'
+    +   '<div class="roundbox">'
+    +     '<span class="rlabel">ROUND</span>'
+    +     '<b id="rNow">–</b><small>/ <span id="rMax">10</span></small>'
+    +   '</div>'
+    +   '<div class="turnpill" id="turnPill"><i></i><b>未开始</b></div>'
+    + '</div>'
+    + '<div class="rollzone">'
+    +   '<div class="die" id="die">–</div>'
+    +   '<div class="gaugewrap">'
+    +     '<div class="gaugebar">'
+    +       '<div class="gfill" id="gFill"></div>'
+    +       '<i class="tick te" id="tickE"></i><i class="tick tx" id="tickX"></i>'
+    +     '</div>'
+    +     '<div class="gline" id="gLine">专注度 --</div>'
+    +     '<div id="resBox"></div>'
+    +   '</div>'
+    +   '<button class="rollbtn" id="rollBtn">开始掷骰</button>'
+    + '</div>';
+  b.appendChild(center);
+
+  BOARD.forEach(sq => {
+    const p = cellPos(sq.idx);
+    const el = document.createElement("div");
+    el.className = "cell";
+    if(["go","jail","free","gotojail"].includes(sq.kind)) el.classList.add("corner");
+    if(sq.kind !== "property" && sq.kind !== "gas" && sq.kind !== "hotel") el.classList.add("special");
+    el.style.gridRow = p.r;
+    el.style.gridColumn = p.c;
+    el.dataset.idx = sq.idx;
+
+    const ico = (sq.kind === "property" || sq.kind === "gas" || sq.kind === "hotel") ? "" : (ICON[sq.kind] || "·");
+    const price = sq.price ? money(sq.price) : "";
+    el.innerHTML = '<span class="tag" data-role="tag"></span>'
+      + '<span class="lv" data-role="lv"></span>'
+      + (ico ? '<div class="ico">' + ico + '</div>' : '')
+      + '<div class="nm">' + sq.name + '</div>'
+      + '<div class="pr" data-role="pr">' + price + '</div>';
+
+    el.title = sq.kind === "property"
+      ? sq.name + " · 地价 " + money(sq.price) + "\n观光费 L1 ¥" + sq.rents[0]
+        + " / L2 ¥" + sq.rents[1] + " / L3 ¥" + sq.rents[2]
+        + "\n升级费 ¥" + sq.upgrade[0] + " / ¥" + sq.upgrade[1]
+      : sq.name + (sq.note ? " · " + sq.note : "");
+
+    cellEls[sq.idx] = el;
+    b.appendChild(el);
+  });
+
+  pawnLayer = document.createElement("div");
+  pawnLayer.className = "pawns";
+  b.appendChild(pawnLayer);
+}
+
+/* ============================== 棋子 ============================== */
+const pawns = {};
+const OFF = [[0,-8],[-15,4],[15,4],[0,9]];
+
+function ensurePawns(game){
+  game.players.forEach(p => {
+    let st = pawns[p.pid];
+    if(!st){
+      const el = document.createElement("div");
+      el.className = "pawn";
+      el.textContent = MARKS[p.pid] || String(p.pid + 1);
+      pawnLayer.appendChild(el);
+      st = pawns[p.pid] = { el, rendered: -1, queue: [], timer: null };
+    }
+    st.el.style.background = p.color;
+    st.el.style.display = p.alive ? "flex" : "none";
+    st.el.classList.toggle("active", p.alive && p.pid === game.current);
+  });
+}
+
+function placePawn(pid, idx, instant){
+  const st = pawns[pid], cell = cellEls[idx];
+  if(!st || !cell) return;
+  const br = $("board").getBoundingClientRect();
+  const cr = cell.getBoundingClientRect();
+  const size = st.el.offsetWidth || 20;
+  const off = OFF[pid] || [0,0];
+  const x = cr.left - br.left + cr.width/2 + off[0] - size/2;
+  const y = cr.bottom - br.top - size - 5 + off[1];
+  if(instant){
+    st.el.style.transition = "none";
+    st.el.style.transform = "translate(" + x + "px," + y + "px)";
+    void st.el.offsetWidth;
+    st.el.style.transition = "";
+  }else{
+    st.el.style.transform = "translate(" + x + "px," + y + "px)";
+  }
+}
+
+function pumpPawn(pid){
+  const st = pawns[pid];
+  if(!st) return;
+  if(!st.queue.length){ st.timer = null; return; }
+  const next = st.queue.shift();
+  st.rendered = next;
+  placePawn(pid, next, false);
+  st.timer = setTimeout(() => pumpPawn(pid), 118);
+}
+
+function movePawn(pid, target){
+  const st = pawns[pid];
+  if(!st || st.queue.length || st.rendered === target) return;
+  const N = BOARD.length;
+  const fwd = (target - st.rendered + N) % N;
+  const back = (st.rendered - target + N) % N;
+  if(fwd <= 12){
+    for(let k = 1; k <= fwd; k++) st.queue.push((st.rendered + k) % N);
+  }else if(back <= 6){
+    for(let k = 1; k <= back; k++) st.queue.push((st.rendered - k + N) % N);
+  }else{
+    st.rendered = target;
+    placePawn(pid, target, true);
+    return;
+  }
+  pumpPawn(pid);
+}
+
+function syncPawns(game){
+  ensurePawns(game);
+  game.players.forEach(p => {
+    if(!p.alive) return;
+    if(pawns[p.pid].rendered < 0){ pawns[p.pid].rendered = p.pos; placePawn(p.pid, p.pos, true); return; }
+    movePawn(p.pid, p.pos);
+  });
+}
+
+function relayoutPawns(){
+  Object.keys(pawns).forEach(pid => {
+    const st = pawns[pid];
+    if(st.rendered >= 0) placePawn(+pid, st.rendered, true);
+  });
+}
+
+/* ============================== 棋盘刷新 ============================== */
+function ownerMap(game){
+  const m = {};
+  game.players.forEach(p => {
+    if(!p.alive) return;
+    Object.keys(p.props).forEach(k => { m[k] = p; });
+  });
+  return m;
+}
+
+function paintBoard(game){
+  const om = ownerMap(game);
+  const posOf = p => {
+    const st = pawns[p.pid];
+    return (st && st.rendered >= 0) ? st.rendered : p.pos;
+  };
+  const here = {};
+  game.players.forEach(p => { if(p.alive) here[posOf(p)] = (here[posOf(p)] || []).concat(p.pid); });
+
+  for(let i = 0; i < BOARD.length; i++){
+    const el = cellEls[i];
+    if(!el) continue;
+    const sq = BOARD[i];
+    const own = om[String(i)];
+    const tag = el.querySelector('[data-role="tag"]');
+    const lv  = el.querySelector('[data-role="lv"]');
+    const pr  = el.querySelector('[data-role="pr"]');
+
+    if(own){
+      const st = own.props[String(i)] || {};
+      el.classList.add("owned");
+      el.style.setProperty("--own", own.color);
+      tag.textContent = own.name.replace("AI-", "");
+      const lvl = sq.kind === "property" ? (st.level || 1) : 0;
+      lv.textContent = lvl ? ("L" + lvl) : "";
+      pr.textContent = sq.kind === "property" ? money(sq.rents[lvl - 1]) : money(sq.price);
+    }else{
+      el.classList.remove("owned");
+      el.style.removeProperty("--own");
+      tag.textContent = "";
+      lv.textContent = "";
+      pr.textContent = sq.price ? money(sq.price) : "";
+    }
+    el.classList.toggle("here", !!here[i] && here[i].includes(game.current));
+  }
+}
+
+/* ============================== 事件栏 ============================== */
+/* 一次只留一条：新事件从下面顶进来，旧的同时往上去。
+   服务端一步能连抛好几条（掷出 → 移动 → 到达 → 买入），这里排一个队，
+   每条停满 EV_HOLD 再换下一条，事件就变成"逐个滚进来"而不是一坨同时出现。
+   后端 Session._pump_ai 按同一秒数给 AI 配速（config: event_hold_s），
+   两边取值必须一致——否则前端还在播、后端已经跑到下一个人了。
+   弹窗也要等这个队排空：否则玩家先看到「买入？」，却没看见「到达恭王府」。 */
+const EV_HOLD = 1000;     // 每条事件的独享时间：一秒
+const EV_MAXQ = 6;
+
+let evSeq = -1;
+let evSeeded = false;
+let evQueue = [];
+let evShownAt = -1e9;
+let evTimer = null;
+let evPumpTimer = null;
+let logOpen = false;
+
+function pidColor(pid, players){
+  if(pid == null || pid < 0) return "#7a6d57";
+  const p = (players || []).find(x => x.pid === pid);
+  return p ? p.color : "#7a6d57";
+}
+
+function paintLog(game){
+  const log = game.log || [];
+  if(!log.length){                    // 还没开局：占位一行，免得空着像坏了
+    if(!evSeeded){
+      evSeeded = true;
+      pushEvent({text: "准备开局 —— 输入回合数后点「开始对局」", pid: -1}, true);
+    }
+    return;
+  }
+  const fresh = log.filter(e => e.seq > evSeq);
+  if(!fresh.length) return;
+  evSeq = fresh[fresh.length - 1].seq;
+
+  if(!evSeeded){                      // 首次渲染：只显示最后一条，不回放历史
+    evSeeded = true;
+    pushEvent(fresh[fresh.length - 1], true, game.players);
+    return;
+  }
+
+  // 轮到玩家自己时，让还没播完的 AI 旧事件让位——自己的动作必须先看到。
+  // 完整记录仍在「全部记录」里，不会丢。
+  if(fresh.some(e => e.pid === 0)){
+    evQueue = evQueue.filter(e => e.pid === 0 || e.pid < 0);
+  }
+  evQueue.push(...fresh);
+  if(evQueue.length > EV_MAXQ) evQueue = evQueue.slice(-EV_MAXQ);
+  pumpEvents(game.players);
+  if(logOpen) loadLog();              // 面板开着就跟着长
+}
+
+function pumpEvents(players){
+  clearTimeout(evPumpTimer);
+  if(!evQueue.length) return;
+  const wait = evShownAt + EV_HOLD - performance.now();
+  if(wait > 0){
+    evPumpTimer = setTimeout(() => pumpEvents(players), wait);
+    return;
+  }
+  pushEvent(evQueue.shift(), false, players);
+  evShownAt = performance.now();
+  if(evQueue.length) evPumpTimer = setTimeout(() => pumpEvents(players), EV_HOLD);
+}
+
+/* 动作还在播（棋子没走完 / 队列里还有自己的事件）就先别弹窗 */
+function pawnsBusy(){
+  return Object.keys(pawns).some(k => {
+    const st = pawns[k];
+    return st && (st.queue.length > 0 || st.timer);
+  });
+}
+
+function pacedReady(){
+  if(pawnsBusy()) return false;
+  if(evQueue.some(e => e.pid === 0 || e.pid < 0)) return false;
+  return performance.now() - evShownAt >= 500;
+}
+
+function pushEvent(entry, instant, players){
+  const box = $("evlog");
+  if(!box) return;
+  const el = document.createElement("div");
+  el.className = "evrow";
+  el.textContent = entry.text;
+  el.style.color = pidColor(entry.pid, players);
+  box.appendChild(el);
+  Array.from(box.children).forEach(c => { if(c !== el) c.classList.add("out"); });
+  if(instant){
+    el.style.transition = "none";
+    el.classList.add("in");
+  }else{
+    requestAnimationFrame(() => el.classList.add("in"));
+  }
+  clearTimeout(evTimer);
+  evTimer = setTimeout(() => {
+    Array.from(box.children).forEach(c => { if(c !== el) c.remove(); });
+  }, 440);
+}
+
+/* ---- 完整记录面板 ---- */function openLog(){
+  $("logBox").innerHTML = '<div class="mtitle">对局记录</div>'
+    + '<div class="msub" id="logSub">读取中…</div>'
+    + '<div class="loglist" id="logList"></div>'
+    + '<div class="mclose"><button class="btn" id="logClose">关闭</button></div>';
+  $("logClose").onclick = closeLog;
+  $("logBack").classList.add("on");
+  logOpen = true;
+  loadLog();
+}
+
+function closeLog(){
+  logOpen = false;
+  $("logBack").classList.remove("on");
+}
+
+async function loadLog(){
+  let d;
+  try{
+    const r = await fetch("/api/log");
+    d = await r.json();
+  }catch(e){ return; }
+  if(!logOpen) return;
+  const list = $("logList");
+  if(!list) return;
+
+  const colors = {};
+  (d.players || []).forEach(p => { colors[p.pid] = p.color; });
+  const rows = (d.log || []).map(e => {
+    const c = (e.pid != null && e.pid >= 0) ? (colors[e.pid] || "#8d95a8") : "#6b7386";
+    return '<div class="logrow k-' + (e.kind || "info") + '">'
+      + '<span class="rd">' + (e.r == null ? "" : "R" + e.r) + '</span>'
+      + '<i style="background:' + c + '"></i>'
+      + '<span class="tx">' + esc(e.text) + '</span></div>';
+  }).join("");
+
+  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  list.innerHTML = rows || '<div class="logempty">还没有记录</div>';
+  if(atBottom) list.scrollTop = list.scrollHeight;
+
+  const n = (d.log || []).length;
+  $("logSub").textContent = "共 " + n + " 条 · "
+    + (d.phase === "SETUP" ? "尚未开局"
+       : d.phase === "GAME_OVER" ? "第 " + d.maxRounds + " 回合已结束"
+       : "第 " + d.round + "/" + d.maxRounds + " 回合")
+    + " · 左侧色点即行动者";
+}
+
+/* ============================== 状态区 ============================== */
+/* 顶部常驻回合。回合语义对齐后端 engine._advance_turn：行动顺序就是 players
+   数组顺序，turn_idx 归零时 round+1，所以「本回合已行动人数」= 数组里排在
+   当前玩家之前、且还活着的人数。不额外请求后端。 */
+function paintRoundHud(game){
+  const setup = game.phase === "SETUP";
+  const over  = game.phase === "GAME_OVER";
+  const alive = game.players.filter(p => p.alive);
+  const pos   = game.players.findIndex(p => p.pid === game.current);
+  const done  = (setup || over) ? 0
+              : game.players.slice(0, Math.max(pos, 0)).filter(p => p.alive).length;
+  const mine  = !setup && !over && game.current === 0;
+
+  const sig = [game.phase, game.round, game.maxRounds, done, alive.length,
+               pos, mine ? 1 : 0].join("|");
+
+  repaint("rhud", sig, () => {
+    const el = $("rhud");
+    el.classList.toggle("mine", mine);
+    el.classList.toggle("over", over);
+    $("rhNow").textContent = setup ? "–" : game.round;
+    $("rhMax").textContent = game.maxRounds || 10;
+
+    $("rhDots").innerHTML = alive.map((p, i) =>
+      '<i class="' + ((over || i < done) ? "on" : "") + '"></i>').join("");
+
+    $("rhSub").textContent =
+        setup ? "选好回合数后开始"
+      : over  ? "对局结束"
+      : mine  ? (done ? "轮到你 · 已行动 " + done + "/" + alive.length
+                      : "轮到你行动")
+      : "本回合 " + done + "/" + alive.length + " 人已行动";
+  });
+}
+
+function paintStatus(game){
+  $("rNow").textContent = game.phase === "SETUP" ? "–" : game.round;
+  $("rMax").textContent = game.maxRounds || 10;
+
+  const cur = game.players[game.current];
+  let dot = "#a1937a", who = "未开始", col = "#8a7c62";
+  if(game.phase === "SETUP"){
+    who = "选好回合数后开始";
+  }else if(game.phase === "GAME_OVER"){
+    who = "对局结束 · 总资产排名";
+  }else if(cur){
+    dot = cur.color; who = cur.name + " 行动中"; col = "#3c3428";
+  }
+  repaint("pill", game.phase + "|" + game.current, () => {
+    $("turnPill").innerHTML = '<i style="background:' + dot + '"></i>'
+      + '<b style="color:' + col + '">' + esc(who) + '</b>';
+  });
+
+  paintRoster(game);
+}
+
+function paintRoster(game){
+  const sig = game.players.map(p =>
+    [p.pid, p.name, p.cash, p.totalAsset, p.alive ? 1 : 0, p.color].join(":")
+  ).join("|") + "#" + game.current + "#" + game.phase;
+
+  repaint("assets", sig, () => {
+    const live = game.phase !== "GAME_OVER" && game.phase !== "SETUP";
+    $("assetBox").innerHTML =
+      '<div class="abox-head"><span>玩家</span><span class="c">现金</span>'
+      + '<span class="t">总资产</span></div>'
+      + game.players.map(p => {
+        const act = live && p.pid === game.current;
+        return '<div class="arow' + (act ? " act" : "") + (p.alive ? "" : " dead") + '">'
+          + '<i style="background:' + p.color + '"></i>'
+          + '<span class="nm">' + esc(p.name) + '</span>'
+          + '<span class="cash">' + money(p.cash) + '</span>'
+          + '<span class="tot">' + money(p.totalAsset) + '</span>'
+          + '</div>';
+      }).join("");
+  });
+}
+
+/* ============================== 掷骰区 ============================== */
+let lastRollT = null;
+
+function paintRoll(game, bci, eeg){
+  const die = $("die");
+  const btn = $("rollBtn");
+  const fill = $("gFill");
+  const me = game.players[0];
+  const myTurn = game.current === 0 && game.phase !== "GAME_OVER";
+  const last = bci.last;
+
+  // 专注度计量条
+  const a = clamp(eeg.a || 0, 0, 100);
+  const te = bci.th_enter == null ? 62.4 : bci.th_enter;
+  const tx = bci.th_exit == null ? 56.8 : bci.th_exit;
+  // 阈值来源：基线定的写「基线固定」，沿用上次的写「固定」，没量过基线就明说
+  const thSrc = bci.th_source === "baseline" ? "阈值·基线固定"
+              : bci.th_source === "fixed"    ? "阈值·固定"
+              : bci.th_source === "adaptive" ? "阈值·自适应"
+              : "阈值·默认";
+  fill.style.width = a.toFixed(1) + "%";
+  $("tickE").style.left = te.toFixed(1) + "%";
+  $("tickX").style.left = tx.toFixed(1) + "%";
+  fill.classList.toggle("low", a < tx);
+  $("gLine").innerHTML = '专注度 <b>' + a.toFixed(0) + '</b>'
+    + ' · θ进 <b>' + te.toFixed(0) + '</b> · θ出 <b>' + tx.toFixed(0) + '</b>'
+    + ' · <span class="thsrc">' + thSrc + '</span>'
+    + (bci.phase === "ROLLING" ? ' · 已保持 <b>' + (bci.hold || 0).toFixed(1) + 's</b>' : '')
+    + (eeg.sqi < 40 ? ' · 信号不稳' : '');
+
+  // 骰子
+  if(bci.phase === "ROLLING"){
+    die.classList.add("spin");
+  }else{
+    die.classList.remove("spin");
+    if(last && last.dice != null && last.reason !== "too_short" && last.reason !== "aborted"){
+      die.textContent = last.dice;
+      if(last.t !== lastRollT){ die.classList.remove("roll"); void die.offsetWidth; die.classList.add("roll"); lastRollT = last.t; }
+    }else if(bci.armed){
+      die.textContent = "…";
+    }else{
+      die.textContent = "–";
+    }
+  }
+
+  // 按钮：开始掷骰 → 落骰 → 结束回合，一个按钮走完整个回合；
+  // 对局结束后同一个按钮变成「重新开始」
+  let label = "开始掷骰", mode = "arm", enabled = false;
+  if(game.phase === "SETUP"){ label = "等待开局"; enabled = false; }
+  else if(game.phase === "GAME_OVER"){ label = "重新开始"; mode = "restart"; enabled = true; }
+  else if(!myTurn){ label = "对手行动中"; enabled = false; }
+  else if(pawnsBusy()){ label = "结算中…"; enabled = false; }
+  else if(game.phase === "END_TURN"){ label = "结束回合"; mode = "end_turn"; enabled = true; }
+  else if(game.phase !== "AWAIT_ROLL" && !$("modalBack").classList.contains("on")){
+    label = "结算中…";                     // 弹窗被节流压着，还没轮到它出场
+    enabled = false;
+  }
+  else if(game.phase !== "AWAIT_ROLL"){ label = "先处理弹窗"; enabled = false; }
+  else if(bci.armed && bci.phase === "ROLLING"){
+    if(eeg.holding){ label = "落骰"; mode = "disarm"; enabled = true; }
+    else if(isRaw()){ label = "放弃"; mode = "abort"; enabled = true; }
+    else { label = "结算中…"; enabled = false; }
+  }
+  else if(bci.armed){ label = "取消"; mode = "disarm"; enabled = true; }
+  else { label = "开始掷骰"; mode = "arm"; enabled = true; }
+
+  if(btn.dataset.mode !== mode || btn.dataset.label !== label){
+    btn.dataset.mode = mode; btn.dataset.label = label;
+    btn.textContent = label;
+    btn.classList.toggle("stop", mode === "disarm");
+    btn.classList.toggle("again", mode === "restart");
+    btn.disabled = !enabled;
+    btn.onclick = () => {
+      if(mode === "arm") post("/api/arm", {on:true});
+      else if(mode === "disarm") post("/api/arm", {on:false});
+      else if(mode === "abort") post("/api/abort", {});
+      else if(mode === "end_turn") post("/api/action", {type:"end_turn"});
+      else if(mode === "restart") post("/api/reset", {});
+    };
+  }else{
+    btn.disabled = !enabled;
+  }
+
+  // 结算条
+  const showRes = last && last.ok && bci.phase !== "ROLLING";
+  const rsig = showRes ? [last.t, last.p, last.dice].join(":") : "none";
+  repaint("res", rsig, () => {
+    if(!showRes){ $("resBox").innerHTML = ""; return; }
+    const bars = COMP.map(([k, name, color]) =>
+      '<span class="k" title="' + name + '">' + name
+      + '<span class="bar"><i style="width:' + ((last[k] || 0) * 100).toFixed(0)
+      + '%;background:' + color + '"></i></span></span>').join("");
+    $("resBox").innerHTML = '<div class="resultbar">'
+      + '<span class="p">' + last.dice + ' 点</span>' + bars
+      + '<span class="why">' + ((last.diagnosis || {}).text || "") + '</span></div>';
+  });
+}
+
+/* ============================== 弹窗 ============================== */
+const seen = {};
+let cosmetic = null;
+let cosmeticTimer = null;
+let modalSig = "";
+let dismissedSig = "";
+/* 只在第一次渲染时从服务端取默认值：弹窗每帧都会被重新计算一次 html，
+   如果每次都把 selRounds 重置回 game.maxRounds，玩家点过的选择会在
+   下一帧（100ms 后）被悄悄改回去，然后「开始对局」发的是旧数字。 */
+let selRounds = null;
+
+function showModal(html){
+  $("modalBox").innerHTML = html;
+  $("modalBack").classList.add("on");
+  bindModal();
+}
+function hideModal(){
+  $("modalBack").classList.remove("on");
+  $("modalBox").innerHTML = "";
+}
+function bindModal(){
+  const ri = $("roundInput");
+  if(ri){
+    ri.oninput = () => {
+      const v = parseInt(ri.value, 10);
+      selRounds = clamp(isFinite(v) ? v : selRounds, 10, 99);
+    };
+    ri.onblur = () => { ri.value = selRounds; };          // 输错了就给回一个合法值
+    ri.onkeydown = e => {
+      if(e.key === "Enter"){
+        const go = $("modalBox").querySelector('[data-act="start_game"]');
+        if(go) go.click();
+      }
+    };
+    setTimeout(() => { ri.focus(); ri.select(); }, 40);
+  }
+  $("modalBox").querySelectorAll("[data-act]").forEach(b => {
+    b.onclick = () => {
+      const act = b.dataset.act;
+      if(act === "close"){
+        dismissedSig = modalSig;
+        if(cosmetic){ cosmetic = null; }
+        hideModal();
+        return;
+      }
+      if(act === "start_game"){
+        if(ri){
+          const v = parseInt(ri.value, 10);
+          selRounds = clamp(isFinite(v) ? v : selRounds, 10, 99);
+        }
+        post("/api/start", {rounds: selRounds});
+        return;
+      }
+      // 开局前基线：先记下回合数，基线做完再发 start
+      if(act === "pregame"){
+        if(ri){
+          const v = parseInt(ri.value, 10);
+          selRounds = clamp(isFinite(v) ? v : selRounds, 10, 99);
+        }
+        post("/api/pregame", {action:"start"});
+        return;
+      }
+      if(act === "skip_pregame"){
+        if(ri){
+          const v = parseInt(ri.value, 10);
+          selRounds = clamp(isFinite(v) ? v : selRounds, 10, 99);
+        }
+        post("/api/pregame", {action:"skip"});
+        post("/api/start", {rounds: selRounds});
+        return;
+      }
+      if(act === "newgame"){ post("/api/reset", {}); return; }
+      const idx = b.dataset.idx == null ? undefined : Number(b.dataset.idx);
+      post("/api/action", idx == null ? {type:act} : {type:act, idx:idx});
+    };
+  });
+}
+
+function paintModals(game){
+  // 基线测量期间由全屏卡片接管：这时候不能让「选择回合数」的弹窗盖上去
+  const pg = S && S.pregame;
+  if(pg && (pg.active || (pg.done && game.phase === "SETUP"))){
+    if(modalSig){ modalSig = ""; }
+    if($("modalBack").classList.contains("on")) hideModal();
+    return;
+  }
+
+  const myTurn = game.current === 0 && game.phase !== "GAME_OVER";
+  let html = null;
+
+  if(game.phase === "SETUP"){
+    html = modalSetup(game);          // 没开局就没有可达的关闭路径，不会误判成 cosmetic
+  }else if(game.phase === "GAME_OVER"){
+    html = modalOver(game);
+  }else if(game.phase !== "MINIGAME"){
+    if(myTurn && game.phase === "AWAIT_SELL" && game.payment) html = modalSell(game);
+    else if(myTurn && game.phase === "AWAIT_BUY" && game.pending) html = modalBuy(game);
+    else if(myTurn && game.phase === "AWAIT_UPGRADE" && game.pending) html = modalUpgrade(game);
+    else if(myTurn && game.phase === "AWAIT_MINIGAME" && game.pending) html = modalMiniAccept(game);
+    else {
+      if(!cosmetic){
+        const c = detectCosmetic(game);
+        if(c){
+          cosmetic = c;
+          clearTimeout(cosmeticTimer);
+          cosmeticTimer = setTimeout(() => { cosmetic = null; }, c.ttl || 2400);
+        }
+      }
+      html = cosmetic ? cosmetic.html : null;
+    }
+    // 动作动画（棋子走动）和事件播报都没走完，先别把弹窗糊上去。
+    // 注意只拦"要弹"的，不拦"要关"的——关闭必须立即生效。
+    if(html && !pacedReady()) return;
+  }
+
+  if(html){
+    if(html !== dismissedSig && html !== modalSig){ modalSig = html; showModal(html); }
+  }else{
+    if(modalSig){ modalSig = ""; }
+    if($("modalBack").classList.contains("on")) hideModal();
+  }
+}
+
+/* 只有玩家自己触发的事件才弹动画卡；AI 的转盘、命运走事件栏就够了
+   ——否则三家 AI 轮流动手，屏幕上一半时间盖着别人的弹窗。 */
+function detectCosmetic(game){
+  const c = game.lastCard, w = game.lastWheel, p = game.lastPay;
+  if(w && w.pid === 0 && !seen["w" + w.id]){
+    seen["w" + w.id] = 1;
+    const deg = w.sector * 60 + 30;
+    return {ttl: 3000, html:
+      '<div class="mtitle">' + w.name + ' · 转盘</div>'
+      + '<div class="msub">' + w.visitor + ' → ' + w.owner + '</div>'
+      + '<div class="wheelbox"><div class="wheel" style="transform:rotate(' + (720 + 360 - deg) + 'deg)">'
+      + '<div class="hub"></div></div>'
+      + '<div class="mbody">指针停在 <b>' + w.label + '</b><br>'
+      + (w.free ? "无需支付" : "应付 <b>" + money(w.amount) + "</b>")
+      + (w.pause ? '<br>暂停 ' + w.pause + ' 回合' : "")
+      + '</div></div><div class="mclose"><button class="btn" data-act="close">确定</button></div>'};
+  }
+  if(c && c.pid === 0 && !seen["c" + c.id]){
+    seen["c" + c.id] = 1;
+    return {ttl: 2800, html:
+      '<div class="mtitle">命运</div>'
+      + '<div class="msub">' + c.cardId + ' · ' + c.player + '</div>'
+      + '<div class="mbody" style="font-size:15px;font-weight:700;color:#e7d7a8">「' + c.text + '」</div>'
+      + '<div class="mbody" style="margin-top:8px">'
+      + (c.kind === "cash" ? (c.delta >= 0 ? "收入 " : "支出 ") + money(Math.abs(c.delta)) : "")
+      + (c.kind === "jail" ? "被带走，移动至监狱并暂停 " + c.turns + " 回合" : "")
+      + (c.kind === "pause" ? "原地暂停 " + c.turns + " 回合" : "")
+      + '</div><div class="mclose"><button class="btn" data-act="close">确定</button></div>'};
+  }
+  if(p && p.toPid === 0 && !seen["p" + p.id]){
+    seen["p" + p.id] = 1;
+    return {ttl: 2200, html:
+      '<div class="mtitle">收到款项</div>'
+      + '<div class="msub">' + p.from + ' → 你</div>'
+      + '<div class="mbody" style="font-size:19px;font-weight:800;color:#7fd6a0">+' + money(p.amount) + '</div>'
+      + '<div class="mbody" style="margin-top:4px;color:#8d95a8">' + p.reason + '</div>'
+      + '<div class="mclose"><button class="btn" data-act="close">确定</button></div>'};
+  }
+  return null;
+}
+
+function modalSetup(game){
+  if(selRounds == null) selRounds = game.maxRounds || 10;   // 默认沿用上一局
+  selRounds = clamp(Math.round(selRounds), 10, 99);
+
+  /* 基线闸门：真机模式下后端不接受「没有本次基线」的开局，界面先把话说明白，
+     免得玩家点了没反应。基线就绪时显示它是几分钟前量的、阈值是多少。 */
+  const bl = (S && S.bci && S.bci.baseline) || null;
+  const ready = !!(bl && bl.ready);
+  const mustBase = !!(bl && bl.required && !bl.ready);
+  let tip;
+  if(ready){
+    const mins = Math.round((bl.age_s || 0) / 60);
+    tip = '<div class="mhint" style="margin-top:6px;color:#4f9c72">'
+      + '基线已就绪（' + (mins < 1 ? "刚刚" : mins + " 分钟前") + '）：θ进 <b>'
+      + Math.round(bl.enter) + '</b> · θ出 <b>' + Math.round(bl.exit)
+      + '</b>，本局固定不变。</div>';
+  }else if(mustBase){
+    tip = '<div class="mhint" style="margin-top:6px;color:#c8544d">'
+      + '这一局还没有基线。真机模式下阈值必须由当次基线决定，'
+      + '请先走完一次基线测量（静息 → 运动想象 → 心算）。</div>';
+  }else{
+    tip = '<div class="mhint" style="margin-top:6px;color:#8d95a8">'
+      + '开局前先做一次基线：静息 → 运动想象（左/右）→ 心算。<br>'
+      + '不做基线，专注度进度条没有锚点，骰点会失真。</div>';
+  }
+
+  const mainBtn = ready
+    ? '<button class="btn primary" data-act="start_game">开始对局</button>'
+      + '<button class="btn" data-act="pregame">重做基线</button>'
+    : '<button class="btn primary" data-act="pregame">开始基线测量</button>'
+      + (mustBase ? '' : '<button class="btn" data-act="skip_pregame">跳过，直接开局</button>');
+
+  return '<div class="mtitle">专注力大富翁 · 北京</div>'
+    + '<div class="msub">这一局打多少回合？</div>'
+    + '<div class="roundinput">'
+    +   '<input id="roundInput" type="number" inputmode="numeric" min="10" max="99" '
+    +     'step="1" value="' + selRounds + '">'
+    +   '<span>回合</span>'
+    + '</div>'
+    + '<div class="mhint">可填 10 – 99；打满后按总资产排名</div>'
+    + tip
+    + '<div class="mrow">' + mainBtn + '</div>';
+}
+
+function modalBuy(game){
+  const sq = BOARD[game.pending.idx];
+  return '<div class="mtitle">买入「' + sq.name + '」</div>'
+    + '<div class="msub">' + sq.kindName + ' · 无主</div>'
+    + '<div class="mbody">售价 <b>' + money(sq.price) + '</b><br>'
+    + (sq.kind === "property"
+        ? '一级观光费 <b>¥' + sq.rents[0] + '</b>（升级后 ¥' + sq.rents[1] + ' / ¥' + sq.rents[2] + '）'
+        : (sq.kind === "gas" ? '过路费由转盘决定，约 ¥75/次，不可升级'
+                              : '住宿费与暂停回合由转盘决定，不可升级'))
+    + '</div><div class="mrow">'
+    + '<button class="btn primary" data-act="buy">买入</button>'
+    + '<button class="btn" data-act="decline">放弃</button></div>';
+}
+
+function modalUpgrade(game){
+  const p = game.pending;
+  return '<div class="mtitle">升级「' + p.name + '」</div>'
+    + '<div class="msub">当前 L' + p.level + ' → L' + (p.level + 1) + '</div>'
+    + '<div class="mbody">观光费 <b>¥' + p.rentNow + '</b> → <b>¥' + p.rentNext + '</b><br>'
+    + '升级费 <b>' + money(p.cost) + '</b></div>'
+    + '<div class="mrow">'
+    + '<button class="btn primary" data-act="upgrade">升级</button>'
+    + '<button class="btn" data-act="skip_upgrade">不升级</button></div>';
+}
+
+function modalMiniAccept(game){
+  const p = game.pending;
+  const rules = p.game === "race"
+    ? '先做一次「起步」运动想象：成功后才开始计时，失败可以重来，不算输。<br>'
+      + '之后照提示「想象左手 / 右手」，在 2–3 秒的想象期内完成，小车就向对应车道移动一格；'
+      + '躲开障碍，坚持 <b>20 秒</b>即胜利。<br>无设备时用 <b>← →</b> 方向键。'
+    : '通过放松（提高前额 α）或专注，把自己这一侧的球往前推。<br>推过 <b>80%</b> 并保持 <b>5 秒</b>即胜利。无设备时按住 <b>空格</b>。';
+  return '<div class="mtitle">' + p.title + '</div>'
+    + '<div class="msub">小游戏 · 奖金 ' + money(p.reward) + ' · 失败无惩罚</div>'
+    + '<div class="mbody">' + rules + '</div>'
+    + '<div class="mrow">'
+    + '<button class="btn primary" data-act="minigame_accept">接受挑战</button>'
+    + '<button class="btn" data-act="minigame_decline">放弃</button></div>';
+}
+
+function modalSell(game){
+  const me = game.players[0];
+  const pay = game.payment;
+  const ids = Object.keys(me.props).map(Number);
+  const items = ids.map(i => {
+    const sq = BOARD[i], st = me.props[String(i)];
+    return '<div class="mitem"><span class="nm">' + sq.name + '</span>'
+      + '<span class="lv">L' + (st.level || 1) + '</span>'
+      + '<button data-act="sell" data-idx="' + i + '">变卖 ' + money(Math.round(sq.price * 0.8)) + '</button></div>';
+  }).join("");
+  return '<div class="mtitle">现金不足，需要变卖</div>'
+    + '<div class="msub">' + pay.reason + '</div>'
+    + '<div class="mbody">需支付 <b>' + money(pay.need) + '</b>，现有 <b>' + money(me.cash) + '</b>'
+    + '，还差 <b style="color:#dd5f58">' + money(Math.max(0, pay.need - me.cash)) + '</b>。<br>'
+    + '变卖按地价的 80% 结算，已投入的升级费不返还。</div>'
+    + (items ? '<div class="mlist">' + items + '</div>'
+             : '<div class="mbody" style="margin-top:8px;color:#dd5f58">已无地产可变卖</div>')
+    + '<div class="mrow"><button class="btn" data-act="end_sell">够不够都结账</button></div>';
+}
+
+function modalOver(game){
+  const rank = game.ranking && game.ranking.length ? game.ranking
+    : game.players.slice().sort((a, b) => b.totalAsset - a.totalAsset);
+  const rows = rank.map((r, i) => {
+    const p = game.players.find(x => x.pid === r.pid) || r;
+    return '<div class="rankrow' + (i === 0 ? " first" : "") + '">'
+      + '<span>' + (i + 1) + '</span>'
+      + '<i style="background:' + (p.color || "#888") + '"></i>'
+      + '<span class="n">' + (r.name || p.name) + '</span>'
+      + '<span class="v">' + money(r.totalAsset != null ? r.totalAsset : p.totalAsset) + '</span></div>';
+  }).join("");
+  const w = game.players.find(p => p.pid === game.winner);
+  return '<div class="mtitle">对局结束</div>'
+    + '<div class="msub">第 ' + game.maxRounds + ' 回合 · 总资产排名</div>'
+    + '<div class="mbody">胜者：<b>' + (w ? w.name : "—") + '</b></div>'
+    + '<div class="rank">' + rows + '</div>'
+    + '<div class="mrow">'
+    + '<button class="btn" data-act="close">看看棋盘</button>'
+    + '<button class="btn primary" data-act="newgame">再来一局</button></div>';
+}
+
+/* ============================== 小游戏渲染 ============================== */
+let mgKind = null;
+let mgEls = {};
+let mgResultUntil = 0;
+let mgFinishedKey = "";
+
+function paintMiniGame(s){
+  const g = s.game, mg = s.minigame;
+  const layer = $("mgLayer");
+
+  if(g.phase === "MINIGAME" && mg){
+    if(mgKind !== mg.kind){ mgKind = mg.kind; buildMini(mg); mgFinishedKey = ""; }
+    layer.classList.add("on");
+    if(mg.kind === "race") drawRace(mg); else drawTug(mg);
+    mgResultUntil = 0;
+    return;
+  }
+
+  // 结算卡：留在屏幕上 2.6 秒，让玩家看清赢了没
+  if(mg && mg.finished){
+    const key = mg.kind + ":" + mg.t.toFixed(2);
+    if(key !== mgFinishedKey){
+      mgFinishedKey = key;
+      mgResultUntil = performance.now() + 2600;
+      drawResult(mg);
+    }
+  }
+  if(mgResultUntil && performance.now() < mgResultUntil){
+    layer.classList.add("on");
+    return;
+  }
+  mgResultUntil = 0;
+  layer.classList.remove("on");
+  mgKind = null;
+}
+
+function buildMini(mg){
+  const card = $("mgCard");
+  mgEls = {};
+  if(mg.kind === "race"){
+    card.innerHTML = '<div class="mgtitle">运动想象赛车</div>'
+      + '<div class="mgsub">先做一次「起步」想象成功，计时才开始；之后照提示换道躲障碍，坚持 20 秒。</div>'
+      + '<div class="mgprompt" id="mgPrompt">准备</div>'
+      + '<div class="track" id="track">'
+      +   '<div class="lane" style="left:33.3%"></div><div class="lane" style="left:66.6%"></div>'
+      +   '<div class="fb" id="mgFb"></div>'
+      +   '<div class="car" id="mgCar">▲</div>'
+      + '</div>'
+      + '<div class="mgprog"><i id="mgProg"></i></div>'
+      + '<div class="mgfoot" id="mgFoot"></div>';
+    mgEls.track = $("track"); mgEls.car = $("mgCar");
+    mgEls.prompt = $("mgPrompt"); mgEls.fb = $("mgFb");
+    mgEls.prog = $("mgProg"); mgEls.foot = $("mgFoot"); mgEls.obs = {};
+  }else{
+    card.innerHTML = '<div class="mgtitle">专注力拔河</div>'
+      + '<div class="mgsub" id="mgSub">放松（提高前额 α）把自己这一侧的球往前推，推过 80% 并保持 5 秒。</div>'
+      + '<div class="rope" id="rope">'
+      +   '<div class="base"></div>'
+      +   '<div class="zone" id="tugZone"></div>'
+      +   '<div class="mid" id="tugMid"></div>'
+      +   '<div class="knot" id="tugKnot"></div>'
+      +   '<div class="side" style="left:0">对手</div>'
+      +   '<div class="side" style="right:0">你</div>'
+      + '</div>'
+      + '<div class="forceline" id="tugForce"></div>'
+      + '<div class="holdbar"><i id="tugHold"></i></div>'
+      + '<div class="mgfoot" id="mgFoot"></div>';
+    mgEls.knot = $("tugKnot"); mgEls.zone = $("tugZone");
+    mgEls.hold = $("tugHold"); mgEls.force = $("tugForce"); mgEls.foot = $("mgFoot");
+    // 目标区：从 target 到右端
+    mgEls.zone.style.left = ((mg.target + 1) / 2 * 100) + "%";
+    mgEls.zone.style.right = "0";
+  }
+}
+
+function drawRace(mg){
+  const W = 360, laneW = W / (mg.lanes || 3);
+  mgEls.car.style.left = ((mg.lane + 0.5) * laneW) + "px";
+
+  const ph = mg.phase || "";
+  const dirTxt = mg.promptDir < 0 ? "◀ 想象左手" : "想象右手 ▶";
+  if(ph === "launch_prompt" || ph === "launch_imagery"){
+    // 起步：这次想象不算比赛进度，只决定什么时候开始计时
+    mgEls.prompt.textContent = (ph === "launch_prompt" ? "起步 · " : "起步 · 想象中 · ") + dirTxt;
+    mgEls.prompt.style.color = ph === "launch_imagery" ? "#ffd479" : "#9fb6d4";
+  }else if(ph === "prompt" || ph === "imagery"){
+    mgEls.prompt.textContent = dirTxt;
+    mgEls.prompt.style.color = ph === "imagery" ? "#e9f3ff" : "#9fb6d4";
+  }else if(ph === "cruise"){
+    mgEls.prompt.textContent = "稳住车道 · 下一辆马上来";
+    mgEls.prompt.style.color = "#9fb6d4";
+  }else{
+    mgEls.prompt.textContent = mg.feedback === "go" ? "✓ 起步成功，计时开始"
+      : (mg.feedback === "ok" ? "✓ 到位" : "✗ 没到位");
+    mgEls.prompt.style.color = (mg.feedback === "go" || mg.feedback === "ok")
+      ? "#7fd6a0" : "#e0827a";
+  }
+  const prog = mg.started ? clamp(mg.t / mg.duration * 100, 0, 100) : 0;
+  mgEls.prog.style.width = prog + "%";
+
+  if(mg.feedback && mg.phase === "result"){
+    if(mgEls.fb.dataset.f !== String(mg.trials) + mg.feedback){
+      mgEls.fb.dataset.f = String(mg.trials) + mg.feedback;
+      mgEls.fb.className = "fb " + (mg.feedback === "go" ? "ok" : mg.feedback);
+    }
+  }
+
+  // 障碍
+  const alive = {};
+  (mg.obstacles || []).forEach(o => {
+    alive[o.id] = 1;
+    let el = mgEls.obs[o.id];
+    if(!el){
+      el = document.createElement("div");
+      el.className = "ob";
+      el.style.left = ((o.lane + 0.5) * laneW) + "px";
+      mgEls.track.appendChild(el);
+      mgEls.obs[o.id] = el;
+    }
+    el.style.top = (clamp(o.y, 0, 1.1) * 88) + "%";
+  });
+  Object.keys(mgEls.obs).forEach(id => {
+    if(!alive[id]){ mgEls.obs[id].remove(); delete mgEls.obs[id]; }
+  });
+
+  const left = Math.max(0, mg.duration - mg.t);
+  if(!mg.started){
+    mgEls.foot.innerHTML = '起步中 · 第 ' + (mg.launchTries || 0) + ' 次尝试 · '
+      + '成功一次想象后开始计时';
+  }else{
+    mgEls.foot.innerHTML = '坚持 <b>' + left.toFixed(1) + '</b> / ' + mg.duration + ' 秒 · '
+      + '第 ' + (mg.trials || 0) + ' 次 · 成功 ' + (mg.hits || 0)
+      + ' · 失误 ' + (mg.misses || 0)
+      + (mg.source === "eeg" ? ' · 脑机驱动' : ' · 方向键');
+  }
+}
+
+function drawTug(mg){
+  const pct = (clamp(mg.pos, -1, 1) + 1) / 2 * 100;
+  mgEls.knot.style.left = pct + "%";
+  mgEls.hold.style.width = clamp(mg.hold / (mg.holdNeed || 5) * 100, 0, 100) + "%";
+  const you = Math.round((mg.pull || 0) * 100), foe = Math.round((mg.opp || 0) * 100);
+  mgEls.force.innerHTML = '你的拉力 <b>' + you + '%</b> · 对手 <b>' + foe + '%</b>'
+    + ' · 保持 <b>' + (mg.hold || 0).toFixed(1) + '</b> / ' + (mg.holdNeed || 5) + ' 秒';
+  const left = Math.max(0, mg.duration - mg.t);
+  mgEls.foot.innerHTML = (mg.mode === "beta" ? "β/α 比值驱动" : "α 相对功率驱动 · 放松往自己这边拉")
+    + (mg.source === "eeg" ? "（脑机）" : "（空格）")
+    + " · 剩余 " + left.toFixed(1) + " 秒";
+}
+
+function drawResult(mg){
+  const card = $("mgCard");
+  card.innerHTML = '<div class="mgtitle">' + mg.title + '</div>'
+    + '<div class="mgresult">'
+    + '<div class="big ' + (mg.won ? "ok" : "bad") + '">' + (mg.won ? "挑战成功" : "挑战失败") + '</div>'
+    + '<div class="mgsub">' + (mg.message || "") + '</div>'
+    + '<div class="mgsub" style="color:' + (mg.won ? "#7fd6a0" : "#8d95a8") + ';font-size:15px;font-weight:800">'
+    + (mg.won ? "+" + money(mg.reward) : "无奖金") + '</div>'
+    + '</div>';
+}
+
+/* ============================== 事件流 ============================== */
+let firstPaint = true, lastEventSeq = 0;
+function paintToasts(events){
+  const list = events || [];
+  if(firstPaint){ firstPaint = false; lastEventSeq = list.reduce((m, e) => Math.max(m, e.seq), 0); return; }
+  const box = $("toasts");
+  list.forEach(ev => {
+    if(ev.seq <= lastEventSeq) return;
+    lastEventSeq = ev.seq;
+    const d = document.createElement("div");
+    d.className = "toast " + (ev.kind || "info");
+    d.textContent = ev.text;
+    box.appendChild(d);
+    setTimeout(() => { d.style.opacity = "0"; d.style.transition = "opacity .35s"; }, 2400);
+    setTimeout(() => d.remove(), 2800);
+  });
+  while(box.children.length > 3) box.firstChild.remove();
+}
+
+/* ============================== 交互 ============================== */
+let holding = false;
+
+function bindControls(){
+  document.addEventListener("keydown", e => {
+    // 正在开局弹窗里输回合数时，别把按键当成游戏操作
+    const tag = e.target && e.target.tagName;
+    if(tag === "INPUT" || tag === "TEXTAREA") return;
+    // 基线测量期间不接受任何游戏输入：静息段里按住空格会把专注度顶上去，
+    // 量出来的「静息」就成了假的。
+    if(S && S.pregame && S.pregame.active) return;
+    // 小游戏中方向键 = 变道
+    if(S && S.game.phase === "MINIGAME" && S.minigame && S.minigame.kind === "race"){
+      if(e.code === "ArrowLeft" || e.code === "ArrowRight"){
+        e.preventDefault();
+        post("/api/mg", {type:"lane", dir: e.code === "ArrowLeft" ? -1 : 1});
+        return;
+      }
+    }
+    if(e.code === "Space"){
+      e.preventDefault();
+      if(e.repeat) return;
+      holding = true;
+      post("/api/hold", {holding:true});
+      return;
+    }
+    if(e.code === "Escape"){
+      if(logOpen){ closeLog(); return; }
+      if(S && S.bci.armed && S.bci.phase === "ROLLING") post("/api/abort", {});
+    }
+  });
+  document.addEventListener("keyup", e => {
+    const tag = e.target && e.target.tagName;
+    if(tag === "INPUT" || tag === "TEXTAREA") return;
+    if(e.code === "Space"){
+      e.preventDefault();
+      holding = false;
+      post("/api/hold", {holding:false});
+    }
+  });
+  window.addEventListener("blur", () => {
+    if(holding){ holding = false; post("/api/hold", {holding:false}); }
+  });
+
+  $("btnReset").onclick = () => post("/api/reset", {});
+  $("btnCalc").onclick = () => post("/api/calibrate", {action:"start"});
+  $("btnPoor").onclick = () => post("/api/poor_contact", {seconds:2.0});
+  $("evMore").onclick = openLog;
+  $("logBack").onclick = e => { if(e.target === $("logBack")) closeLog(); };
+
+  let rt = null;
+  window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(relayoutPawns, 120); });
+}
+
+/* ============================== 开局前基线 ============================== */
+let pgSig = "";
+const PG_STEPS = 8;
+const num = (v, d) => (v == null ? (d == null ? "—" : d) : Number(v));
+const sgn = v => (v == null ? "—" : (Number(v) > 0 ? "+" : "") + Number(v).toFixed(2));
+const pct = v => (v == null ? "—" : Number(v).toFixed(1) + "%");
+
+function pgHtml(pg, s){
+  // 步数以服务端为准（含休息段共 8 步，pause_s=0 时为 5 步），PG_STEPS 只是兜底
+  const n = Math.max(1, Number(pg.steps) || PG_STEPS);
+  const steps = Array.from({length: n}, (_, i) =>
+    '<i class="' + (i + 1 < pg.step ? "done" : (i + 1 === pg.step ? "now" : "")) + '"></i>').join("");
+
+  if(pg.done) return pgResultHtml(pg, steps);
+
+  const left = Math.max(0, Math.ceil(pg.duration - pg.elapsed));
+  return '<div class="pgsteps">' + steps + '</div>'
+    + '<div class="pgtag">第 ' + pg.step + ' / ' + pg.steps + ' 步 · '
+    +   (pg.raw ? "真实脑电" : "模拟源") + '</div>'
+    + '<div class="pgtitle">' + esc(pg.label) + '</div>'
+    + '<div class="pghint">' + esc(pg.hint) + '</div>'
+    + '<div class="pgrow"><div class="pgtimer"><span id="pgTime">' + left + '</span><small>秒</small></div>'
+    +   '<div class="pglive">当前专注度<b id="pgLive">' + Math.round(s.eeg.a || 0) + '</b></div></div>'
+    + '<div class="pgbar"><i id="pgBar" style="width:' + Math.round(pg.progress * 100) + '%"></i></div>'
+    + '<div class="pgtip">全程别说话、别动头、别咬牙。做不好也没关系，保持住就行。'
+    +   (pg.raw ? "" : "<br>当前是模拟源：只验证流程，不会产生锚点。") + '</div>';
+}
+
+function pgResultHtml(pg, steps){
+  const r = pg.result || {};
+  const okRaw = r.mode === "raw" && r.ok;
+  let body = "";
+
+  if(r.mode === "sim"){
+    body = '<div class="pgverdict">' + esc(r.verdict || "已跑完流程") + '</div>'
+      + (r.detail ? '<div class="pghint" style="min-height:0">' + esc(r.detail) + '</div>' : '');
+  }else if(!okRaw){
+    body = '<div class="pgverdict bad">' + esc(r.verdict || "基线未通过") + '</div>'
+      + (r.detail ? '<div class="pghint" style="min-height:0">' + esc(r.detail) + '</div>' : '')
+      + '<div class="pgtip">先看接触质量：多路同时顶到满量程，多半是参考 / GND 没接好；'
+      + '只有一路没信号，是那个电极没贴上。</div>';
+  }else{
+    const L = (r.mi || {}).left || {}, R = (r.mi || {}).right || {};
+    const cell = (k, v) => '<div><span>' + k + '</span><b>' + v + '</b></div>';
+    body = '<div class="pgres">'
+      + cell("静息 EI", sgn(r.ei_rest))
+      + cell("专注 EI", sgn(r.ei_focus))
+      + cell("信噪比", num(r.ratio, 0))
+      + cell("伪迹窗占比", Math.round(num(r.artifact_ratio, 0) * 100) + "%")
+      + cell("左手 → C4 的 μ 抑制", pct(L.C4_alpha))
+      + cell("右手 → C3 的 μ 抑制", pct(R.C3_alpha))
+      + cell("偏侧化 LI（左）", sgn(L.LI_alpha))
+      + cell("偏侧化 LI（右）", sgn(R.LI_alpha))
+      + '</div>'
+      + '<div class="pgverdict ok">' + esc(r.verdict || "") + '</div>';
+  }
+
+  return '<div class="pgsteps">' + steps + '</div>'
+    + '<div class="pgtag">基线完成 · ' + (r.mode === "raw" ? "已写入锚点" : "未写入锚点") + '</div>'
+    + '<div class="pgtitle">' + (okRaw ? "基线通过" : "基线结果") + '</div>'
+    + body
+    + '<div class="pgbtnrow">'
+    +   '<button class="btn" data-act="pg_restart">重做</button>'
+    +   '<button class="btn primary" data-act="pg_start">' + (okRaw ? "进入对局" : "仍要开局") + '</button>'
+    + '</div>';
+}
+
+function bindPregame(){
+  $("pgCard").querySelectorAll("[data-act]").forEach(b => {
+    b.onclick = () => {
+      const act = b.dataset.act;
+      if(act === "pg_restart") post("/api/pregame", {action: "start"});
+      else if(act === "pg_start") post("/api/start", {rounds: selRounds});
+    };
+  });
+}
+
+function paintPregame(s){
+  const pg = s.pregame;
+  const layer = $("pgLayer");
+  const show = !!pg && (pg.active || (pg.done && s.game.phase === "SETUP"));
+
+  if(!show){
+    if(layer.classList.contains("on")){
+      layer.classList.remove("on");
+      $("pgCard").innerHTML = "";
+      pgSig = "";
+    }
+    return;
+  }
+
+  const sig = [pg.phase, pg.done, pg.step, pg.raw, pg.result ? "R" : "-"].join(":");
+  if(sig !== pgSig){
+    pgSig = sig;
+    $("pgCard").innerHTML = pgHtml(pg, s);
+    layer.classList.add("on");
+    bindPregame();
+  }else{
+    const bar = $("pgBar");
+    if(bar) bar.style.width = Math.round(pg.progress * 100) + "%";
+    const tm = $("pgTime");
+    if(tm) tm.textContent = Math.max(0, Math.ceil(pg.duration - pg.elapsed));
+    const lv = $("pgLive");
+    if(lv) lv.textContent = Math.round(s.eeg.a || 0);
+  }
+}
+
+/* ============================== 主渲染 ============================== */
+function render(s){
+  S = s;
+  const g = s.game, b = s.bci;
+  $("hSrc").textContent = "数据源 " + s.device.name + (b.armed ? " · 记录中" : "");
+
+  paintBoard(g);
+  syncPawns(g);
+  paintLog(g);
+  paintRoundHud(g);
+  paintStatus(g);
+  paintRoll(g, b, s.eeg);
+  paintModals(g);
+  paintPregame(s);
+  paintMiniGame(s);
+  paintToasts(s.events);
+}
+
+async function boot(){
+  const [br, sr] = await Promise.all([fetch("/api/board"), fetch("/api/state")]);
+  BOARD = (await br.json()).board;
+  buildBoard();
+  bindControls();
+
+  try{
+    const s0 = await sr.json();
+    if(s0 && s0.game) render(s0);
+  }catch(e){ /* 忽略，SSE 会补上 */ }
+
+  const es = new EventSource("/api/events");
+  es.onmessage = e => {
+    try{ render(JSON.parse(e.data)); }catch(err){ console.error(err); }
+  };
+  es.onerror = () => { $("hSrc").textContent = "连接中断，重连中…"; };
+}
+
+boot();
+</script>
+</body>
+</html>

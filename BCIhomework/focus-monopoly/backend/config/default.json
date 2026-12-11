@@ -1,0 +1,170 @@
+{
+  "_note": "所有可调参数集中在此。设计文档中的标称值写在 _spec 字段，demo 为了可演示做了缩短。",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8777,
+    "tick_hz": 20,
+    "sse_hz": 10
+  },
+  "device": {
+    "_note": "simulator = 空格蓄力模拟；bdf = 回放 BDF 文件；hid = 直读放大器（8 导 2000 Hz，24 位，同一时刻只能由本程序配置设备）；forward = 厂商软件「数据转发」，本程序监听它推来的端口（厂商软件留着用，两边共存）；lsl = 订阅别处发布的脑电流",
+    "mode": "simulator",
+    "bdf_path": null,
+    "bdf_speed": 1.0,
+    "hid_vid": "0x0483",
+    "hid_pid": "0x5750",
+    "hid_scale_uv": 0.000892578,
+    "forward_proto": "auto",
+    "forward_host": "127.0.0.1",
+    "forward_port": 20000,
+    "forward_fs": 2000.0,
+    "forward_scale_uv": 0.000892578,
+    "forward_byteorder": "auto",
+    "forward_flush_samples": 100,
+    "forward_wait_s": 25.0,
+    "lsl_name": null,
+    "lsl_type": "EEG",
+    "lsl_timeout_s": 5.0,
+    "lsl_unit": "uV",
+    "lsl_flush_samples": 100,
+    "simulator_seed": 20260101
+  },
+  "simulator": {
+    "_note": "一阶惯性 + 天花板随保持时长衰减，模拟疲劳。数值经手调，使「按下约 1.0 s 起检定，松开约 0.8 s 落骰」。",
+    "baseline": 35.0,
+    "ceil_max": 88.0,
+    "ceil_sag": 8.0,
+    "sag_time": 30.0,
+    "tau_up": 0.45,
+    "tau_down": 0.11,
+    "noise_sd": 2.2
+  },
+  "fsm": {
+    "_note": "t_idle_s：点了「开始掷骰」却一直未越过 θ进 的兜底时长，超时则本次不消耗回合。q_hi 是 Q 分量记满分的专注度（= 归一化的专注锚点 75，不是 100）。dice_cuts 是骰点 2..6 的 p 切点，放宽一档让好表现更容易兑现。",
+    "dwell_in_s": 0.75,
+    "dwell_out_s": 0.6,
+    "t_min_s": 3.0,
+    "t_max_s": 12.0,
+    "t_warn_s": 9.0,
+    "t_cool_s": 1.5,
+    "t_idle_s": 8.0,
+    "sqi_min": 40.0,
+    "sigma_ref": 10.0,
+    "q_hi": 75.0,
+    "dice_cuts": [0.12, 0.26, 0.42, 0.58, 0.74]
+  },
+  "thresholds": {
+    "_note": "固定阈值：基线跑完定一次，整局不动（见 bci/thresholds.py）。归一化把静息钉在 40、专注钉在 75，θ = 40 + 比例 × 35：pg_exit_at=0.48 → θ出 56.8，pg_enter_at=0.64 → θ进 62.4。实测静息中位数约 52 分、心算约 63 分，所以「一放松就跌破出口、起手不用拼命」。fixed_enter/fixed_exit 由基线写入 local.json。require_baseline=true 时真机模式必须先完成本次基线才能开局（没有基线就没有锚点，阈值无从谈起）；reuse_baseline_across_games=false 表示一局用完即作废，下一局要重做基线——若要一次基线连跑几局，改成 true。adaptive=true 会回到按最近分布实时重算的旧行为，实验里不要开。",
+    "adaptive": false,
+    "from_pregame": true,
+    "require_baseline": true,
+    "reuse_baseline_across_games": false,
+    "pg_exit_at": 0.48,
+    "pg_enter_at": 0.64,
+    "fixed_enter": null,
+    "fixed_exit": null,
+    "default_enter": 62.4,
+    "default_exit": 56.8,
+    "adapt_window_s": 45.0,
+    "adapt_enter_pct": 80.0,
+    "adapt_exit_pct": 45.0,
+    "adapt_min_gap": 8.0,
+    "adapt_max_gap": 14.0,
+    "adapt_min_samples": 60,
+    "adapt_effort_min": 20,
+    "adapt_lo": 25.0,
+    "adapt_hi": 97.0
+  },
+  "calibration": {
+    "_note": "spec 为 60 s 静息 + 90 s 专注；demo 缩短到 8 + 10 秒，保持流程可演示。",
+    "enabled": false,
+    "rest_s": 8.0,
+    "focus_s": 10.0,
+    "skip_head_s": 1.5,
+    "spec": {
+      "rest_s": 60.0,
+      "focus_s": 90.0,
+      "skip_head_s": 15.0
+    }
+  },
+  "pregame": {
+    "_note": "开局前基线：静息 → 休息 → 想象左手 → 休息 → 想象右手 → 休息 → 专注。pause_s 是三段休息各自的时长，休息段不采数据，用来让运动想象的 ERD 退掉——否则左手想完立刻切右手，LI 会被压低甚至反向。pause_s=0 表示取消休息段、退回 5 段连续流程。raw 设备用下面这组时长；模拟源自动缩到 1/4（guide 4 / rest 8 / pause 2 / mi 8 / focus 10），只验证流程。mi_s 是每只手各自的时长。",
+    "guide_s": 10.0,
+    "rest_s": 40.0,
+    "pause_s": 20.0,
+    "mi_s": 40.0,
+    "focus_s": 60.0,
+    "warmup_s": 3.0,
+    "spec": {
+      "guide_s": 10.0,
+      "rest_s": 60.0,
+      "pause_s": 30.0,
+      "mi_s": 60.0,
+      "focus_s": 90.0,
+      "warmup_s": 10.0
+    }
+  },
+  "fatigue": {
+    "_note": "疲劳不扣骰点，只抬阈值。阈值改成固定值后，抬升默认关掉（th_gain/exit_gain=0）——否则「固定」名不副实。想恢复旧行为把 th_gain 调回 15、exit_gain 调回 6。",
+    "gain": 1.6,
+    "decay_per_turn": 3.0,
+    "th_gain": 0.0,
+    "exit_gain": 0.0
+  },
+  "processing": {
+    "_note": "仅在 raw 设备（BDF 回放 / 真实放大器）路径下生效。",
+    "fs": 256.0,
+    "window_s": 1.0,
+    "step_s": 0.25,
+    "band_lo": 0.5,
+    "band_hi": 45.0,
+    "notch": 50.0,
+    "ei_rest": -1.2,
+    "ei_focus": 0.2
+  },
+  "game": {
+    "_note": "max_rounds = 10 为设计文档 4.10 的定稿值：第 10 回合结束后按总资产排名。",
+    "n_ai": 2,
+    "difficulty": "normal",
+    "max_rounds": 10,
+    "ai_delay_s": 0.9,
+    "event_hold_s": 1.0
+  },
+  "minigame": {
+    "_note": "两个小游戏轮流出现在 13 号（赛车）与 24 号（拔河）格。无脑机时赛车用左右方向键、拔河用空格键。",
+    "reward": 300,
+    "race": {
+      "_note": "launch=true：先成功一次运动想象才正式计时（起步）；失败可重来，不算输。imagery_s 为想象期区间（需求 2–4 秒）；prompt_s 是提示停留时长，障碍在提示亮起时就从顶端出现，下落时间 = prompt_s + 想象期 + 0.25 秒，所以别再改短。interval_s 是两次试次之间的空档，给上一辆障碍驶离的时间。decor=false 关掉纯装饰障碍，屏幕上同时只出现一个。effort_th/effort_need 是代理判据：1−专注度 超过 effort_th 的时间占比需达到 effort_need。",
+      "lanes": 3,
+      "win_s": 20.0,
+      "imagery_s": [2.0, 3.0],
+      "prompt_s": 1.2,
+      "result_s": 0.4,
+      "interval_s": 1.6,
+      "launch": true,
+      "launch_imagery_s": 3.0,
+      "decor": false,
+      "effort_th": 0.50,
+      "effort_need": 0.55,
+      "reward": 300
+    },
+    "tug": {
+      "_note": "mode=alpha 时用放松（1−专注度）推球，=beta 时用专注度推球。把球推过 target 并保持 hold_s 秒即胜；warmup_s 是开局的「握绳」时间，球不动。",
+      "duration_s": 30.0,
+      "target": 0.80,
+      "hold_s": 5.0,
+      "warmup_s": 1.5,
+      "mode": "alpha",
+      "opponent": 0.75,
+      "opponent_wave": 0.12,
+      "opponent_hz": 0.32,
+      "gain": 0.50,
+      "reward": 300
+    }
+  },
+  "storage": {
+    "_note": "每次落骰写一行到 storage/focus-monopoly.db 的 rolls 表（扁平结构，可直接 pandas 读）。跑完用 python -m backend.storage.recorder 看汇总。",
+    "enabled": true,
+    "path": "storage/focus-monopoly.db"
+  }
+}

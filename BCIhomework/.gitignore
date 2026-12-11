@@ -1,0 +1,40 @@
+# ---- WorkBuddy 项目数据（含会话记忆，不入库）----
+# 但 skills/ 要入库：实验机 clone 下来就能直接用（否则技能不会跟着仓库走）
+.workbuddy/*
+!.workbuddy/skills/
+.rid
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# ---- 运行时产物 ----
+.tmp/
+*.log
+
+# ---- 生成的测试/录制数据（用 make_test_bdf 随时可重新生成）----
+focus-monopoly/data/*.bdf
+focus-monopoly/data/*.config.json
+focus-monopoly/data/*.csv
+focus-monopoly/data/*.sqlite
+focus-monopoly/data/*.db
+
+# ---- 本机个人配置（每台机器/每个人不同，入库会在 pull 时互相覆盖）----
+focus-monopoly/backend/config/local.json
+focus-monopoly/backend/config/local.json.bak-*
+
+# ---- 大体积媒体（GitHub 不适合放，见 README 说明）----
+*.mp4
+*.mov
+*.avi
+
+# ---- 系统垃圾 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 厂商手册（版权归江西杰联，不随仓库分发）----
+脑电生物反馈仪说明书*.pdf

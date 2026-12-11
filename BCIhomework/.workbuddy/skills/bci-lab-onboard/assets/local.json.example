@@ -1,0 +1,30 @@
+{
+  "_note": "示例：本机个人参数。放到 focus-monopoly/backend/config/local.json，只写要覆盖的字段，其余沿用 default.json。通常由 lab.py anchor 自动生成，手改时照这个格式抄。",
+  "device": {
+    "_note": "simulator 不用设备；bdf 回放录音；hid 直读（本仓库解析未实现，会回退到模拟源）",
+    "mode": "bdf",
+    "bdf_path": "D:/录制/2026-11-26_14-30-05/xxx.bdf",
+    "bdf_speed": 1.0,
+    "hid_vid": null,
+    "hid_pid": null
+  },
+  "processing": {
+    "_note": "锚点（不是通用常数）。用 lab.py anchor 或 probe_bdf --rest 60 实测后填，别抄这里的小数",
+    "ei_rest": -2.972,
+    "ei_focus": -0.847,
+    "sd_rest": 0.089,
+    "sd_focus": 0.288
+  },
+  "thresholds": {
+    "_note": "未做两段校准时的阈值；θ出 必须比 θ进 低 8 以上",
+    "default_enter": 60.0,
+    "default_exit": 50.0
+  },
+  "calibration": {
+    "_note": "可选：启动后先做两段校准，只改阈值、不改锚点",
+    "enabled": false,
+    "rest_s": 8.0,
+    "focus_s": 10.0,
+    "skip_head_s": 1.5
+  }
+}
