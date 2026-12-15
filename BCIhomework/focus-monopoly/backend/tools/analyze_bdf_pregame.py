@@ -11,10 +11,10 @@
 `backend.bci.pregame.summarize()`——**和游戏内基线是同一个判据函数**。
 同一段数据在两条路径上给出不同的合格结论，报告里是没法自圆其说的。
 
-典型用法（按提示顺序录：静息 60 s → 想象左手 40 s → 想象右手 40 s → 心算 60 s）:
+典型用法（按提示顺序录：静息 60 s → 想象左手 60 s → 想象右手 60 s → 心算 90 s）:
 
     python -m backend.tools.analyze_bdf_pregame --path data/vendor.bdf ^
-        --rest 60 --mi 40 --focus 60
+        --rest 60 --mi 60 --focus 90
 
 录的时候多了一段准备时间就加 `--guide`；只录了静息和专注就把 `--mi` 设 0。
 确认结论可用后加 `--write-anchors` 把锚点写进 `backend/config/local.json`。
