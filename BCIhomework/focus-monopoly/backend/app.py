@@ -56,6 +56,7 @@ from .bci.adaptive import AdaptiveThresholds
 from .bci.fatigue import Fatigue
 from .bci.fsm import Phase as FsmPhase
 from .bci.fsm import RollFSM
+from .bci.mi import MIDecoder
 from .bci.pregame import Pregame
 from .game.board import board_payload
 from .game.engine import PHASE_PLAYING, GameEngine
@@ -93,6 +94,10 @@ class Session:
         self.max_rounds_pref = int(cfg["game"].get("max_rounds", 10))
 
         self.fatigue = Fatigue(**_clean(cfg["fatigue"]))
+        # 运动想象解码器（赛车用）：喂 processor 的 C3/C4 频带功率。
+        # 校准参数由基线写入 local.json 的 mi.calib；没有校准时用生理默认方向。
+        self.mi_decoder = MIDecoder(_clean(cfg.get("mi", {}) or {}))
+        self.mi_state: dict = self.mi_decoder.state
         # 阈值是固定的：基线跑完定一次（见 bci/thresholds.py），整局不再变动。
         # 有 local.json 里固化的 fixed_* 就沿用，否则按锚点比例算出默认那一对。
         self.base_enter, self.base_exit = th.resolve(cfg)
@@ -381,6 +386,10 @@ class Session:
         self.ei = float(getattr(s, "ei", float("nan")))
         self.curve.append((s.t, self.a))
 
+        # 运动想象解码：每个样本都喂 C3/C4 频带功率，状态随快照下发。
+        # 放在基线分支之前，基线期间也在更新 EMA，但校准只在基线完成后写入。
+        self.mi_state = self.mi_decoder.update(getattr(s, "ch_bands", None) or {})
+
         # 基线测量期间，状态机完全不动：这几分钟的所有样本只喂给基线
         if self.pregame.active:
             self.pregame.add(s)
@@ -608,6 +617,23 @@ class Session:
         except Exception:                     # noqa: BLE001
             traceback.print_exc()
 
+        # 运动想象解码校准：静息偏置与左右手方向同样只认当次基线
+        dec = r.get("mi_decoder") or {}
+        try:
+            if dec.get("ready"):
+                self.mi_decoder.set_calibration(dec)
+                settings.update_local({"mi": {"calib": dec}})
+                self.toast(
+                    f"运动想象解码已校准：左 {dec['left_rel']:+.2f} / "
+                    f"右 {dec['right_rel']:+.2f}（C3/C4 μ+β）", "ok")
+            else:
+                self.mi_decoder.set_calibration(None)
+                settings.update_local({"mi": {"calib": None}})
+                self.toast("运动想象基线样本不足，赛车解码退回默认方向", "warn")
+            self.mi_state = self.mi_decoder.state
+        except Exception:                     # noqa: BLE001
+            traceback.print_exc()
+
         mi = r.get("mi") or {}
         left = (mi.get("left") or {}).get("LI_alpha")
         right = (mi.get("right") or {}).get("LI_alpha")
@@ -808,6 +834,7 @@ class Session:
             "a": self.a,
             "sqi": self.sqi,
             "hold": bool(getattr(self.adapter, "holding", False)),
+            "mi": self.mi_state,              # 运动想象解码方向与证据分数（赛车用）
             "a_ref": float(self.fsm.th_enter if self.fsm.th_enter else self.base_enter),
         }
         try:
@@ -850,6 +877,9 @@ class Session:
             seed = int(time.monotonic() * 1000) & 0x7FFFFFFF
             self.minigame = minigames.make(kind, cfg, seed=seed)
             self._mg_logged = False
+            if kind == "race":
+                self.mi_decoder.reset()      # 每次挑战从干净的 LI 滑动平均起步
+                self.mi_state = self.mi_decoder.state
             self.minigame.start(self.mg_source)
         except Exception:                     # noqa: BLE001
             traceback.print_exc()
@@ -1126,6 +1156,8 @@ class Session:
                 "adapt": (self.adapt.to_dict() if self.adapt is not None else None),
                 "th_source": self._th_source,     # baseline / fixed / default / adaptive
                 "baseline": self._baseline_state(),
+                "mi": self.mi_state,
+                "mi_decoder": self.mi_decoder.info(),
                 "last": self.last_result,
                 "active": self._fsm_active(),
                 "armed": self.armed,

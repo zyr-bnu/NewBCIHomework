@@ -22,12 +22,24 @@
 （提示亮起的同一帧）就出现在屏幕顶端，下落时间 = prompt + 想象期 + 0.25 秒，
 玩家有 4 秒以上看着它逼近；两个试次之间还有 interval_s 的空档。
 
-关于「运动想象」的诚实说明
---------------------------
-本项目没有实现左右手运动想象的二分类（那需要 CSP + LDA 与 20 次以上的
-标定试次）。当前实现用的是**代理判据**：想象期内是否达成持续调节量。
-有设备时看 1 − 专注度/100（相对 α 功率的归一化形式）是否在窗口内维持
-足够比例；无设备时看方向键是否按对。这是可复现的降级方案，不是解码。
+关于「运动想象」的解码
+----------------------
+EEG 路径不再使用专注度 `a`（那是 F3/F4 的额区指标，回答「有多投入」，
+与「在想哪只手」无关），改用感觉运动区 C3/C4 的 μ(8–13 Hz) / β(13–30 Hz)
+事件相关去同步（ERD）：
+
+    想象左手 → 对侧右半球 C4 的 μ/β 功率下降 → ln(C3/C4) 上升；
+    想象右手 → 对侧左半球 C3 的 μ/β 功率下降 → ln(C3/C4) 下降。
+
+在线解码由 `backend/bci/mi.py` 里的 MIDecoder 完成：对每个频带取对数偏侧比，
+按权重合并成 `li`，用当次基线（rest / mi_left / mi_right）学出的静息偏置、
+中点和方向做标准化，给出方向 `dir ∈ {-1 左手, +1 右手, 0 未定}` 与证据分数。
+想象期内只统计 `dir == 提示方向` 且 SQI ≥ mi_sqi_min 的时间占比，达到
+`mi_need` 判定这次想象成功。
+
+需要诚实说明的边界：这是基于 C3/C4 频带功率的偏侧化解码（ERD 原理），
+不是 CSP + LDA 那种空间滤波器分类器；它的方向由基线逐人校准，比固定阈值
+更贴近个体，但对电极位置与参考质量敏感。无设备时仍用方向键。
 """
 
 from __future__ import annotations
@@ -68,9 +80,10 @@ class RaceGame(MiniGame):
         # 装饰障碍默认关闭：屏幕上同时两个障碍是「太挤」的观感来源之一
         self.decor = bool(self.cfg.get("decor", False))
 
-        # 代理判据参数：阈值与所需占比
-        self.effort_th = float(self.cfg.get("effort_th", 0.50))
-        self.effort_need = float(self.cfg.get("effort_need", 0.55))
+        # 运动想象判据：想象期内「解码方向 == 提示方向」的时间占比阈值；
+        # 低于 mi_sqi_min 的窗（信号质量差）不计入，避免脏数据凑出成功。
+        self.mi_need = float(self.cfg.get("mi_need", 0.55))
+        self.sqi_min = float(self.cfg.get("mi_sqi_min", 40.0))
 
         self.t = 0.0            # 起步之后的比赛用时（progress 用它）
         self.wall = 0.0         # 从点「接受挑战」起的真实耗时
@@ -94,6 +107,7 @@ class RaceGame(MiniGame):
         self.misses = 0
         self.crash = False
         self.trial_log: list[dict] = []
+        self._mi_scores: list[float] = []
 
     # ------------------------------------------------------------------ 生命周期
     def start(self, source: str = "keys") -> None:
@@ -111,6 +125,7 @@ class RaceGame(MiniGame):
         self.misses = 0
         self.crash = False
         self.trial_log = []
+        self._mi_scores = []
         if self.need_launch:
             self._begin_launch()
         else:
@@ -135,32 +150,28 @@ class RaceGame(MiniGame):
         self.imagery_left = self.launch_imagery_s
         self.imagery_total = self.launch_imagery_s
         self.effort = 0.0
+        self._mi_scores = []
         self.key_dir = 0
         self.key_dir_ok = False
 
     def _end_launch(self) -> None:
         ok = self._effort_ok(self.launch_imagery_s)
+        row = {
+            "i": 0, "type": "launch", "dir": self.prompt_dir,
+            "target": self.target_lane, "ok": bool(ok),
+            "effort": round(self.effort / max(1e-6, self.launch_imagery_s), 3),
+            "mi_score": self._mi_mean(),
+            "imagery_s": round(self.launch_imagery_s, 2),
+            "tries": self.launch_tries, "wall": round(self.wall, 2),
+        }
         if ok:
             self.started = True
             self.lane = self.target_lane
             self.launch_s = self.wall
             self.feedback = "go"
-            self.trial_log.append({
-                "i": 0, "type": "launch", "dir": self.prompt_dir,
-                "target": self.target_lane, "ok": True,
-                "effort": round(self.effort / max(1e-6, self.launch_imagery_s), 3),
-                "imagery_s": round(self.launch_imagery_s, 2),
-                "tries": self.launch_tries, "wall": round(self.wall, 2),
-            })
         else:
             self.feedback = "miss"
-            self.trial_log.append({
-                "i": 0, "type": "launch", "dir": self.prompt_dir,
-                "target": self.target_lane, "ok": False,
-                "effort": round(self.effort / max(1e-6, self.launch_imagery_s), 3),
-                "imagery_s": round(self.launch_imagery_s, 2),
-                "tries": self.launch_tries, "wall": round(self.wall, 2),
-            })
+        self.trial_log.append(row)
         self.phase = "result"
         self.phase_left = self.result_s
 
@@ -188,6 +199,7 @@ class RaceGame(MiniGame):
     def _begin_imagery(self) -> None:
         self.imagery_left = self.imagery_total
         self.effort = 0.0
+        self._mi_scores = []
         self.key_dir = 0
         self.key_dir_ok = False
         self.phase = "imagery"
@@ -253,16 +265,28 @@ class RaceGame(MiniGame):
 
     def _accrue_effort(self, dt: float, obs: dict) -> None:
         if self.source == "eeg":
-            pull = 1.0 - float(obs.get("a", 50.0)) / 100.0
-            if pull >= self.effort_th:
-                self.effort += dt
+            mi = obs.get("mi") or {}
+            if not mi.get("ok"):
+                return
+            if float(obs.get("sqi", 100.0)) < self.sqi_min:
+                return
+            s = mi.get("score")
+            if s is not None:
+                self._mi_scores.append(float(s))
+            if int(mi.get("dir", 0)) == int(self.prompt_dir):
+                self.effort += dt          # 解码方向与提示一致才算这一帧有效
         else:
             if self.key_dir_ok:
                 self.effort += dt          # 已按对方向，视为整段有效
 
+    def _mi_mean(self):
+        if not self._mi_scores:
+            return None
+        return round(sum(self._mi_scores) / len(self._mi_scores), 3)
+
     def _effort_ok(self, total: float) -> bool:
         if self.source == "eeg":
-            return self.effort / max(1e-6, total) >= self.effort_need
+            return self.effort / max(1e-6, total) >= self.mi_need
         return self.key_dir_ok
 
     def _spawn(self, lane: int, dur: float, harmless: bool = False) -> None:
@@ -299,6 +323,7 @@ class RaceGame(MiniGame):
             "i": self.trials, "type": "trial", "dir": self.prompt_dir,
             "target": self.target_lane, "ok": bool(ok),
             "effort": round(self.effort / max(1e-6, self.imagery_total), 3),
+            "mi_score": self._mi_mean(),
             "imagery_s": round(self.imagery_total, 2),
             "t": round(self.t, 2),
         })

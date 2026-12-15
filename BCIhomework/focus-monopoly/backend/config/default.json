@@ -130,11 +130,20 @@
     "ai_delay_s": 0.9,
     "event_hold_s": 1.0
   },
+  "mi": {
+    "_note": "赛车小游戏的左右手运动想象解码（见 backend/bci/mi.py）：C3/C4 的 α(μ, 8–13 Hz) 与 β(13–30 Hz) 对数偏侧比 ln(C3/C4) 加权合并。w_alpha/w_beta 是两带权重；min_sep 是无校准时判定方向的最小偏侧量；margin_frac 是校准后判定边界占左右手半间距的比例；ema_alpha 是 LI 的指数滑动平均系数（越大越跟手、越小越稳）。calib 由当次基线写入 local.json：{ready, rest_li, left_rel, right_rel, mid_rel, half_sep, orientation}。没有校准时按生理默认方向（LI 上升=左手、下降=右手）解码。",
+    "w_alpha": 0.5,
+    "w_beta": 0.5,
+    "min_sep": 0.05,
+    "margin_frac": 0.25,
+    "ema_alpha": 0.6,
+    "calib": null
+  },
   "minigame": {
     "_note": "两个小游戏轮流出现在 13 号（赛车）与 24 号（拔河）格。无脑机时赛车用左右方向键、拔河用空格键。",
     "reward": 300,
     "race": {
-      "_note": "launch=true：先成功一次运动想象才正式计时（起步）；失败可重来，不算输。imagery_s 为想象期区间（需求 2–4 秒）；prompt_s 是提示停留时长，障碍在提示亮起时就从顶端出现，下落时间 = prompt_s + 想象期 + 0.25 秒，所以别再改短。interval_s 是两次试次之间的空档，给上一辆障碍驶离的时间。decor=false 关掉纯装饰障碍，屏幕上同时只出现一个。effort_th/effort_need 是代理判据：1−专注度 超过 effort_th 的时间占比需达到 effort_need。",
+      "_note": "launch=true：先成功一次运动想象才正式计时（起步）；失败可重来，不算输。imagery_s 为想象期区间（需求 2–4 秒）；prompt_s 是提示停留时长，障碍在提示亮起时就从顶端出现，下落时间 = prompt_s + 想象期 + 0.25 秒，所以别再改短。interval_s 是两次试次之间的空档，给上一辆障碍驶离的时间。decor=false 关掉纯装饰障碍，屏幕上同时只出现一个。EEG 路径按 C3/C4 μ/β 偏侧比解码左右手运动想象（见 config.mi 与 backend/bci/mi.py），mi_need 是想象期内解码方向与提示一致的时间占比阈值，mi_sqi_min 以下质量窗不计入。",
       "lanes": 3,
       "win_s": 20.0,
       "imagery_s": [2.0, 3.0],
@@ -144,8 +153,8 @@
       "launch": true,
       "launch_imagery_s": 3.0,
       "decor": false,
-      "effort_th": 0.50,
-      "effort_need": 0.55,
+      "mi_need": 0.55,
+      "mi_sqi_min": 40.0,
       "reward": 300
     },
     "tug": {

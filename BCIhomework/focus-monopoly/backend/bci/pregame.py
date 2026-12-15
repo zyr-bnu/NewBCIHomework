@@ -34,6 +34,8 @@ import statistics as stat
 import time
 from typing import Optional
 
+from .mi import calibrate_from_bands
+
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # backend/
 DATA_DIR = os.path.join(os.path.dirname(_ROOT), "data")
 
@@ -211,6 +213,8 @@ def summarize(rest_ei: list[float], focus_ei: list[float],
         "ratio": round(ratio, 2),
         "anchors": {"rest": round(ei_rest, 3), "focus": round(ei_focus, 3)},
         "mi": mi,
+        # 赛车 MI 解码校准：静息偏置 + 左右手相对偏侧，由同一段 C3/C4 功率算出
+        "mi_decoder": calibrate_from_bands(bands),
         "verdict": verdict,
     }
 

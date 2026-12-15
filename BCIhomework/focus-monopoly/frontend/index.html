@@ -1333,7 +1333,8 @@ function modalMiniAccept(game){
   const p = game.pending;
   const rules = p.game === "race"
     ? '先做一次「起步」运动想象：成功后才开始计时，失败可以重来，不算输。<br>'
-      + '之后照提示「想象左手 / 右手」，在 2–3 秒的想象期内完成，小车就向对应车道移动一格；'
+      + '之后照提示「想象左手 / 右手」，程序解码 C3/C4 的 μ/β 节律判方向，'
+      + '在 2–3 秒的想象期内做对，小车就向对应车道移动一格；'
       + '躲开障碍，坚持 <b>20 秒</b>即胜利。<br>无设备时用 <b>← →</b> 方向键。'
     : '通过放松（提高前额 α）或专注，把自己这一侧的球往前推。<br>推过 <b>80%</b> 并保持 <b>5 秒</b>即胜利。无设备时按住 <b>空格</b>。';
   return '<div class="mtitle">' + p.title + '</div>'
@@ -1518,7 +1519,7 @@ function drawRace(mg){
     mgEls.foot.innerHTML = '坚持 <b>' + left.toFixed(1) + '</b> / ' + mg.duration + ' 秒 · '
       + '第 ' + (mg.trials || 0) + ' 次 · 成功 ' + (mg.hits || 0)
       + ' · 失误 ' + (mg.misses || 0)
-      + (mg.source === "eeg" ? ' · 脑机驱动' : ' · 方向键');
+      + (mg.source === "eeg" ? ' · 运动想象解码' : ' · 方向键');
   }
 }
 

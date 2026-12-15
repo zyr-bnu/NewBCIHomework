@@ -88,6 +88,11 @@ def main() -> int:
     chk("右手 LI < 0", right.get("LI_alpha", 0) < -0.2, right.get("LI_alpha"))
     chk("两手都判有反应", bool(left.get("reacted")) and bool(right.get("reacted")),
         (left.get("reacted"), right.get("reacted")))
+    dec = r.get("mi_decoder") or {}
+    chk("MI 解码校准就绪", bool(dec.get("ready")), dec.get("reason") or "ready")
+    chk("MI 校准方向：左手偏侧 > 0 > 右手偏侧",
+        dec.get("left_rel", 0) > 0 > dec.get("right_rel", 0),
+        (dec.get("left_rel"), dec.get("right_rel")))
     chk("总体可用", bool(r.get("ok")), r.get("ok"))
 
     print(f"\n{'全部通过' if not fails else '失败：' + '、'.join(fails)}")
