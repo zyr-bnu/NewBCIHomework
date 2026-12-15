@@ -12,7 +12,7 @@ import numpy as np
 from ..acquisition.base import AttentionSample, Frame
 from . import artifact, features, quality
 from .normalize import Normalizer
-from .preprocess import StreamingFilter, re_reference
+from .preprocess import StreamingFilter, canon_label, re_reference
 
 
 def _median3(seq: list[float]) -> float:
@@ -22,22 +22,14 @@ def _median3(seq: list[float]) -> float:
     return float(xs[len(xs) // 2])
 
 
-def _canon_label(label: str) -> str:
-    """通道名归一：'F3-AVG' / 'F3 REF' / 'f3' 都归到 'f3'。
+# 保留旧名字给可能的外部引用；实现统一放在 preprocess.canon_label
+_canon_label = canon_label
 
-    厂商软件导出的 BDF 常给导联名加参考后缀（本项目实测为 -AVG），
-    不做归一的话 F3/F4 匹配不到，会退化成"全部通道"。
-    """
-    s = str(label).strip().lower()
-    for sep in ("-", " ", ".", "_", "/"):
-        if sep in s:
-            s = s.split(sep, 1)[0]
-            break
-    return s.strip()
+# 参考导联（乳突/耳垂）。在线平均参考只减这几路；QC 与回退选道也排除它们。
+REF_NAMES = frozenset(("a1", "a2", "m1", "m2"))
 
-
-# 参考导联（乳突/耳垂）。在线平均参考只减这几路。
-REF_NAMES = ("a1", "a2", "m1", "m2")
+# 参考导贴到放大器满量程附近（约 ±7487 µV）时绝不能拿来当平均参考。
+REF_RAIL_UV = 7000.0
 
 
 def _hz50_amp(data: np.ndarray, fs: float, f0: float = 50.0) -> np.ndarray:
@@ -63,15 +55,26 @@ def judge_reference(data: np.ndarray, labels: list[str], fs: float,
     伪迹检测把每个窗口都判成坏窗，EI 永远算不出来。
 
     判据用「倍率 + 绝对下限」：只靠倍率，全通道都很干净时会被底噪比值误伤。
+    50 Hz 必须逐路看：A1/A2 是两个耳夹，只脏一只时它的一半仍会通过平均参考
+    注入每个通道；取平均会把这个故障稀释一半。另外参考导贴轨或宽带幅度
+    远大于脑电导，也不能拿来减。
     """
     ref_idx = [i for i, lb in enumerate(labels) if _canon_label(lb) in REF_NAMES]
     eeg_idx = [i for i in range(len(labels)) if i not in ref_idx]
     if not ref_idx or not eeg_idx:
         return True, 0.0, 0.0
     amp = _hz50_amp(data, fs)
-    ref_amp = float(np.mean(amp[ref_idx]))
+    ref_amps = [float(v) for v in amp[ref_idx]]
+    ref_amp = float(max(ref_amps))
     eeg_amp = float(np.median(amp[eeg_idx]))
-    dirty = ref_amp > ratio * max(eeg_amp, 1e-9) and ref_amp > floor_uv
+    dirty = any(a > ratio * max(eeg_amp, 1e-9) and a > floor_uv
+                for a in ref_amps)
+    if not dirty:
+        ref_data = data[ref_idx, :]
+        rail = float(np.mean(np.abs(ref_data) >= REF_RAIL_UV)) > 0.01
+        ref_rms = float(np.max(np.std(ref_data, axis=1)))
+        eeg_rms = float(np.median(np.std(data[eeg_idx, :], axis=1)))
+        dirty = rail or (ref_rms > 10.0 * max(eeg_rms, 1e-9) and ref_rms > 50.0)
     return (not dirty), ref_amp, eeg_amp
 
 
@@ -146,27 +149,29 @@ class SignalProcessor:
 
         # 通道名要归一再比对：厂商 BDF 常写成 F3-AVG / F3-REF / f3，精确匹配会全部落空，
         # 落空后静默退化成"全部通道"（连 A1/A2/Cz 一起平均），EI 会被耳夹道稀释。
-        want = [str(p).strip().lower() for p in self.primary]
-        canon = [_canon_label(lb) for lb in self.labels]
+        want = [canon_label(p) for p in self.primary]
+        canon = [canon_label(lb) for lb in self.labels]
         first: dict[str, int] = {}
         for i, name in enumerate(canon):
             first.setdefault(name, i)
         picks = [first[w] for w in want if w in first]
-        self._idx = picks if picks else list(range(len(self.labels)))
+        # 找不到 F3/F4 时退到「全部脑电导」，但要先排除 A1/A2/M1/M2：
+        # 重参考后参考导近似平线，混进平均会把 EI 稀释。
+        eeg_idx = [i for i, c in enumerate(canon) if c not in REF_NAMES]
+        self._idx = picks if picks else (eeg_idx if eeg_idx else list(range(len(self.labels))))
         self.primary_used = [self.labels[i] for i in self._idx] if picks else []
 
         # 伪迹/质量只看「真正的脑电导」。
         # re_reference 把 A1/A2 自身也减成了 (A1-A2)/2，方差趋近 0；若把它们算进
         # flat_channel，任何 raw 数据流（HID 直读或厂商转发）都会每个窗口都被判成
         # 平线坏窗，EI 永远算不出来、专注度永远停在初始值 50。
-        ref_canon = {"a1", "a2", "m1", "m2"}
-        qc = [i for i, c in enumerate(canon) if c not in ref_canon]
+        qc = eeg_idx
         self._qc_idx = qc if qc else list(range(len(self.labels)))
 
         # 运动想象导联：同样走名字归一，避免 BDF 的 -AVG 后缀匹配不到
-        self._mi_idx = {str(name).lower(): first[str(name).lower()]
+        self._mi_idx = {canon_label(name): first[canon_label(name)]
                         for name in self.mi_channels
-                        if str(name).lower() in first}
+                        if canon_label(name) in first}
 
     def reset(self) -> None:
         self.filter = None
@@ -181,8 +186,12 @@ class SignalProcessor:
         self._ref_probe = []
 
     # ------------------------------------------------------------------
-    def _ref_decision(self, x: np.ndarray, fs: float) -> bool:
-        """这一帧要不要做平均参考。auto 模式用开头 2 秒的数据判一次就不再变。"""
+    def _ref_decision(self, x: np.ndarray, fs: float) -> Optional[bool]:
+        """这一帧要不要做平均参考。auto 模式用开头 2 秒的数据判一次就不再变。
+
+        返回 None 表示「还在攒判定数据」：调用方必须丢掉这段数据，
+        不能先把未重参考的窗发出去（会把参考导的工频/漂移带进头两秒）。
+        """
         if self.ref_mode == "on":
             return True
         if self.ref_mode == "off":
@@ -193,7 +202,7 @@ class SignalProcessor:
         self._ref_probe.append(np.array(x, dtype=float))
         have = sum(a.shape[1] for a in self._ref_probe)
         if have < int(2.0 * fs):
-            return False                 # 判定期先不重参考，这几秒反正还在 warmup 里
+            return None
 
         data = np.concatenate(self._ref_probe, axis=1)
         ok, ref_amp, eeg_amp = judge_reference(data, self.labels, fs)
@@ -214,8 +223,10 @@ class SignalProcessor:
         self._ensure(frame)
         assert self.filter is not None
 
-        # 参考电极脏的时候不做平均参考（原因见 judge_reference）
+        # auto 判定参考电极的 2 秒内不出窗；脏的时候不做平均参考（原因见 judge_reference）
         use_ref = self._ref_decision(frame.channels, frame.fs)
+        if use_ref is None:
+            return None
         x = re_reference(frame.channels, self.labels) if use_ref else frame.channels
 
         y = self.filter.apply(x)

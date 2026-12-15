@@ -109,7 +109,8 @@ def _mean(xs: list[float]) -> float:
 
 def summarize(rest_ei: list[float], focus_ei: list[float],
               rest_nan: int, focus_nan: int,
-              bands: dict, raw: bool = True) -> dict:
+              bands: dict, raw: bool = True,
+              w_alpha: float = 0.5, w_beta: float = 0.5) -> dict:
     """把「静息 / 专注 EI + 各段 C3C4 频带功率」算成一份基线结论。
 
     抽成纯函数是为了让 BDF 离线分析（`tools/analyze_bdf_pregame.py`）和
@@ -190,7 +191,7 @@ def summarize(rest_ei: list[float], focus_ei: list[float],
 
     # MI 校准再加一道门：只有左右手都出现对侧去同步、且两段偏侧比确实分得开，
     # 才把当次基线学到的方向交给赛车；否则明确标成不可用，不拿噪声定方向。
-    decoder = calibrate_from_bands(bands)
+    decoder = calibrate_from_bands(bands, w_alpha=w_alpha, w_beta=w_beta)
     if decoder.get("ready"):
         if not mi_ok:
             decoder = {**decoder, "ready": False, "reason": "weak_mi_response"}
@@ -231,9 +232,15 @@ def summarize(rest_ei: list[float], focus_ei: list[float],
 class Pregame:
     """基线测量的状态机 + 分析。由 Session.tick 驱动，线程安全性交给调用方。"""
 
-    def __init__(self, cfg: Optional[dict] = None, raw: bool = True):
+    def __init__(self, cfg: Optional[dict] = None, raw: bool = True,
+                 mi_cfg: Optional[dict] = None):
         c = dict(cfg or {})
         self.raw = bool(raw)
+        # 与在线 MIDecoder 共用同一组频带权重：否则基线校准的 li 与
+        # 游戏里实时解的 li 用的不是同一个合成量，阈值会整体错位。
+        mi = dict(mi_cfg or {})
+        self.w_alpha = float(mi.get("w_alpha", 0.5))
+        self.w_beta = float(mi.get("w_beta", 0.5))
         # 真实设备用设计时长；模拟源缩到 1/4，只为把流程跑通。
         # 注意：模拟源读的是 demo_* 键——否则 local.json 里的真实时长会
         # 覆盖掉缩短值，没接设备时也要干等三分钟。
@@ -328,7 +335,8 @@ class Pregame:
 
         self.result = summarize(self._ei["rest"], self._ei["focus"],
                                 self._nan["rest"], self._nan["focus"],
-                                self._pb, raw=True)
+                                self._pb, raw=True,
+                                w_alpha=self.w_alpha, w_beta=self.w_beta)
         self.message = self.result.get("verdict", "")
 
         # 只有真正算出锚点才落盘：失败结论也写文件会把 data/ 塞满噪声记录，

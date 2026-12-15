@@ -69,6 +69,7 @@ def _summary(ap) -> None:
 
 def _table(ap, raw_ring, flt_ring):
     from .calibrate_live import OK_GRADES, PRIMARY, _grade, _hz_amp
+    from ..processing.preprocess import canon_label
 
     fs = ap.fs
     win_n = int(round(fs))
@@ -86,11 +87,11 @@ def _table(ap, raw_ring, flt_ring):
         g = _grade(float(dc[i]), float(rms[i]), float(res50[i]), 0.0)
         if g not in OK_GRADES:
             bad += 1
-        mark = " *" if str(name).split("-")[0].upper() in PRIMARY else "  "
+        mark = " *" if canon_label(name).upper() in PRIMARY else "  "
         lines.append(f"  {name[:8]:<8}{dc[i]:>9.1f}{rms[i]:>10.2f}"
                      f"{res50[i]:>9.1f}     {g}{mark}")
     tail = f"  —— 不合格 {bad}/{len(ap.channel_names)}"
-    if not any(str(n).split("-")[0].upper() in PRIMARY for n in ap.channel_names):
+    if not any(canon_label(n).upper() in PRIMARY for n in ap.channel_names):
         tail += "   （流里没有 F3/F4，EI 会用全部通道）"
     lines.append(tail)
 
@@ -99,10 +100,11 @@ def _table(ap, raw_ring, flt_ring):
     # 涨到 0.51，每个窗口都被判成坏窗、EI 永远是 nan。游戏那边会自动跳过
     # 重参考并提示，但根子在这个电极。
     ref_i = [i for i, n in enumerate(ap.channel_names)
-             if str(n).split("-")[0].upper() in ("A1", "A2", "M1", "M2")]
+             if canon_label(n) in ("a1", "a2", "m1", "m2")]
     eeg_i = [i for i in range(len(ap.channel_names)) if i not in ref_i]
     if ref_i and eeg_i:
-        ref50 = float(np.mean([res50[i] for i in ref_i]))
+        # 逐路取最大而不是均值：A1/A2 是两个耳夹，只脏一只时均值会把故障稀释一半
+        ref50 = float(np.max([res50[i] for i in ref_i]))
         eeg50 = float(np.median([res50[i] for i in eeg_i]))
         if ref50 > 3.0 * max(eeg50, 1e-9) and ref50 > 5.0:
             lines.append(f"  ⚠ 参考导残余 50 Hz {ref50:.1f} µV，是脑电导（{eeg50:.1f} µV）的 "
@@ -114,6 +116,7 @@ def _table(ap, raw_ring, flt_ring):
 
 def _hints(ap) -> list[str]:
     from .calibrate_live import HINTS
+    from ..processing.preprocess import canon_label
 
     st = ap.stats
     out = []
@@ -129,7 +132,7 @@ def _hints(ap) -> list[str]:
     if rate and abs(rate - ap.fs) / ap.fs > 0.05:
         out.append(f"实测 {rate:.0f} 样本/s 与标称 {ap.fs:.0f} 差得较多："
                    "确认设备采样率，或把 --fs 改成实际值")
-    if not any(str(n).split("-")[0].upper() in ("F3", "F4") for n in ap.channel_names):
+    if not any(canon_label(n).upper() in ("F3", "F4") for n in ap.channel_names):
         out.append("通道名里没有 F3/F4：EI 会退化成全通道平均，不是额区指标")
     return out
 

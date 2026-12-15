@@ -130,7 +130,8 @@ class Session:
         # 开局前基线：静息 → 运动想象（左/右）→ 专注。
         # 模拟源会把时长缩到 1/4，只验证流程；真实设备才产出锚点。
         self.pregame = Pregame(_clean(cfg.get("pregame", {}) or {}),
-                               raw=getattr(self.adapter, "kind", "index") == "raw")
+                               raw=getattr(self.adapter, "kind", "index") == "raw",
+                               mi_cfg=_clean(cfg.get("mi", {}) or {}))
         self._pg_applied = True
 
         # 本次进程内真正跑完并通过质量闸门的基线。阈值只能由它决定——

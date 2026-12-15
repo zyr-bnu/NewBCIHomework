@@ -6,6 +6,8 @@
 # ---- 临时诊断产物（不入库）----
 /_scratch/
 /_*.txt
+/_*.js
+/BCIhomework/focus-monopoly/_*.txt
 *.log
 .tmp/
 

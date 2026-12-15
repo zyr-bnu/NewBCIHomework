@@ -132,8 +132,11 @@ def analyze(path: str, args) -> tuple[dict, dict]:
             "确认厂商软件导出的是脑电通道，而不是只剩 annotation。")
 
     meta["primary_used"] = list(proc.primary_used)
+    mi_cfg = cfg.get("mi", {}) or {}
     result = summarize(ei["rest"], ei["focus"], nan["rest"], nan["focus"],
-                       bands, raw=True)
+                       bands, raw=True,
+                       w_alpha=float(mi_cfg.get("w_alpha", 0.5)),
+                       w_beta=float(mi_cfg.get("w_beta", 0.5)))
     result["counts"] = counts
     result["coverage"] = {
         "needed_s": round(total_need, 1),

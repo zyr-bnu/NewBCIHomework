@@ -19,7 +19,7 @@ python run.py
 python run.py --no-open          # 不自动开浏览器
 python run.py --port 9000        # 换端口（被占用时会自动顺延）
 python run.py --config my.json   # 用指定配置（注意：此时不再加载 local.json）
-python -m backend.tests.selftest # 103 项自检，不用开浏览器
+python -m backend.tests.selftest # 108 项自检，不用开浏览器
 ```
 
 **操作**
@@ -239,6 +239,21 @@ C4 的抑制还没退，右手段的 C3/C4 对比就被系统性压低 → LI �
 > 超过 3 倍就跳过重参考并在日志里打印倍率。EI 是频率比值，不做重参考不影响它。
 > 这只是保底：`probe_forward` 的接触表会直接点出「参考导残余是脑电导的 N 倍」，该补膏还是要补。
 
+> **参考电极链路的完整自查（通道匹配与逐路判定）**：
+> - **接线定义**：文档、`hid_device.py`、`forward.py`、`make_test_bdf.py` 与自带测试 BDF 的通道表一致：
+>   `CH1/CH2 = 左/右耳夹（A1/A2）`，`CH3–CH8 = F3/F4/C3/C4/O1/O2`，`REF = Cz`，`GND = GND`；
+>   软件在设备已以 Cz 为参考的基础上，再减 `(A1+A2)/2` 做耳垂/乳突平均参考。
+> - **通道名归一**：参考导统一按 `canon_label()` 匹配 `A1/A2/M1/M2`（`A1-AVG`、`F3-AVG`、小写等价）。
+>   此前 `re_reference()` 只认精确 `"A1"/"A2"`，厂商 BDF 带 `-AVG` 后缀时会静默跳过重参考；
+>   现在同时给出耳垂与乳突时优先 A1/A2，只有 M1/M2 时也能回退使用。
+> - **参考质量逐路判定**：`judge_reference()` 取参考导里最坏一路的 50 Hz 幅度（不是平均值），
+>   只脏一只耳夹也能判出；另加贴轨（≈±7000 µV）与宽带异常判据。
+> - **判定期不出窗**：`processing.reference=auto` 用开头 2 秒数据判定，这 2 秒内直接丢帧不出窗，
+>   避免把未重参考的脏窗发给上层；判定为脏后跳过重参考并在日志打印倍率。
+> - **QC 与选道**：伪迹/质量只看非参考导；找不到 F3/F4 回退选道时同样排除 A1/A2/M1/M2，
+>   重参考后参考导近似平线不会再被误判成整个窗口坏窗。
+> - 覆盖测试：`python -m backend.tests.test_reference`（通道名归一、重参考匹配、逐路判脏、auto 首帧不出窗、后缀选道、回退排除）。
+
 > 详细操作步骤见 **[docs/真机连接调试指南.md](docs/真机连接调试指南.md)**（新手向，含每一步的期望输出和失败分支）。
 
 没有设备也想验证 BDF 这条链路：
@@ -406,7 +421,9 @@ focus-monopoly/
     │   ├── calibrate_live.py      现场：接触监视 watch / 标定 run / 一条命令 baseline
     │   ├── record_live.py         直读采集并落盘 BDF（不依赖厂商软件）
     │   └── make_test_bdf.py       合成标准 BDF（无设备时验证整条链路）
-    └── tests/selftest.py        103 项自检
+    └── tests/
+        ├── selftest.py         108 项自检
+        └── test_reference.py   参考电极链路自检（通道匹配 / 逐路判脏 / auto 首帧不出窗）
 ```
 
 还有 `docs/真机连接调试指南.md`（新手向操作手册）与 `data/`（录音、SQLite、合成测试文件）。
