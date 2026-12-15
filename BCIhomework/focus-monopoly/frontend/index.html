@@ -1724,7 +1724,8 @@ function pgResultHtml(pg, steps){
     +   (okRaw
          ? '<button class="btn primary" data-act="pg_start">进入对局</button>'
          : '<button class="btn primary" data-act="pg_fixed">用固定标准开局（未校准）</button>')
-    + '</div>';
+    + '</div>'
+    + (r.report ? '<div class="pgtip" style="min-height:0">记录已存档：data/' + esc(r.report) + '</div>' : '');
 }
 
 function bindPregame(){

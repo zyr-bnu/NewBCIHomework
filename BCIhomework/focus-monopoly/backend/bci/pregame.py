@@ -349,11 +349,12 @@ class Pregame:
                                 w_alpha=self.w_alpha, w_beta=self.w_beta)
         self.message = self.result.get("verdict", "")
 
-        # 只有真正算出可用锚点（ok 且方向正确）才落盘：失败结论也写文件会把
-        # data/ 塞满噪声记录，报告里反而分不清哪份是有效基线。
-        if self.result.get("ok") and self.result.get("anchors"):
-            self._write_report()
-        elif self.result.get("verdict") == "有效窗太少，没形成基线":
+        # 无论通过与否都把完整结果落盘（data/pregame_<时间戳>.json）：
+        # 失败记录也是实验证据（哪段没分开、伪迹多少、为什么重测），不能丢。
+        # 是否可用看报告顶层的 ok 与 result.anchors：失败时 anchors=null，
+        # 既不写回 local.json，也不会被下次开局沿用。
+        self._write_report()
+        if not self.result.get("ok") and self.result.get("verdict") == "有效窗太少，没形成基线":
             self.message = "基线失败：信号不足"
 
     def _sim_result(self) -> dict:
@@ -366,12 +367,15 @@ class Pregame:
         }
 
     def _write_report(self) -> None:
-        """把完整结果落盘，报告里要引用具体数字。"""
+        """把完整结果落盘，报告里要引用具体数字（失败结果同样存档）。"""
         try:
             os.makedirs(DATA_DIR, exist_ok=True)
             p = os.path.join(DATA_DIR, time.strftime("pregame_%Y%m%d_%H%M%S.json"))
+            r = self.result if isinstance(self.result, dict) else {}
             with open(p, "w", encoding="utf-8") as f:
                 json.dump({"created": time.strftime("%Y-%m-%d %H:%M:%S"),
+                           "ok": bool(r.get("ok")),
+                           "verdict": r.get("verdict", ""),
                            "duration": self.dur, "warmup": self.warmup,
                            "result": self.result}, f, ensure_ascii=False, indent=2)
             if isinstance(self.result, dict):

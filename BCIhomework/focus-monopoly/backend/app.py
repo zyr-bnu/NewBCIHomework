@@ -583,7 +583,9 @@ class Session:
                 settings.update_local({"mi": {"calib": None}})
             except Exception:                 # noqa: BLE001
                 traceback.print_exc()
-            self.toast(f"基线未通过：{r.get('verdict', '信号不足')}；"
+            rep = r.get("report")
+            self.toast(f"基线未通过：{r.get('verdict', '信号不足')}"
+                       f"{'（记录已保存 ' + rep + '）' if rep else ''}；"
                        f"可重做基线，或用「固定标准」先玩（未校准）", "warn")
             return
 

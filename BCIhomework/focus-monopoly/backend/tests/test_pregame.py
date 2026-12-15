@@ -11,10 +11,15 @@
 
 from __future__ import annotations
 
+import json
+import os
 import random
+import shutil
 import sys
+import tempfile
 
 from ..acquisition.base import AttentionSample
+from ..bci import pregame as pregame_mod
 from ..bci.pregame import Pregame, summarize
 
 CFG = {"guide_s": 0.4, "rest_s": 3.0, "pause_s": 0.6, "mi_s": 3.0,
@@ -62,6 +67,18 @@ def _run():
 
 
 def main() -> int:
+    # 报告落盘改到临时目录，测试不在真实 data/ 里留垃圾报告。
+    tmp = tempfile.mkdtemp(prefix="pregame_test_")
+    old_dir = pregame_mod.DATA_DIR
+    pregame_mod.DATA_DIR = tmp
+    try:
+        return _checks()
+    finally:
+        pregame_mod.DATA_DIR = old_dir
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _checks() -> int:
     pg, seen, pause_dirty = _run()
     r = pg.result or {}
     fails = []
@@ -95,6 +112,18 @@ def main() -> int:
         (dec.get("left_rel"), dec.get("right_rel")))
     chk("总体可用", bool(r.get("ok")), r.get("ok"))
 
+    # 通过的基线要落盘，顶层 ok=true、带锚点。
+    rep = r.get("report") or ""
+    fp = os.path.join(pregame_mod.DATA_DIR, rep)
+    saved = {}
+    if rep and os.path.exists(fp):
+        with open(fp, encoding="utf-8") as f:
+            saved = json.load(f)
+    chk("通过基线已落盘", bool(saved), rep or "(无 report 字段)")
+    chk("通过报告顶层 ok=true", saved.get("ok") is True, saved.get("ok"))
+    chk("通过报告带锚点", bool((saved.get("result") or {}).get("anchors")),
+        (saved.get("result") or {}).get("anchors"))
+
     # 反向基线（专注段 EI 反而低于静息段）：必须判失败且不给可用锚点，
     # 否则用 abs(gap) 造出锚点套上去就是「越专注分越低」。
     rev = summarize([-0.5] * 20, [-0.7] * 20, 0, 0, {}, raw=True)
@@ -103,6 +132,27 @@ def main() -> int:
     chk("EI 反向 → 不给锚点", rev.get("anchors") is None, rev.get("anchors"))
     chk("EI 反向 → 结论点明方向", "方向相反" in str(rev.get("verdict")),
         rev.get("verdict"))
+
+    # 失败的基线同样要有文件记录：报告存在、顶层 ok=false、anchors=null，
+    # 但不会产生可用锚点（是否写回 local.json 由 app._apply_pregame 再拦一道）。
+    bad = Pregame(CFG, raw=True)
+    bad._ei = {"rest": [-0.5] * 20, "focus": [-0.7] * 20}
+    bad._finalize()
+    br = bad.result or {}
+    brev = br.get("report") or ""
+    bfp = os.path.join(pregame_mod.DATA_DIR, brev)
+    bsaved = {}
+    if brev and os.path.exists(bfp):
+        with open(bfp, encoding="utf-8") as f:
+            bsaved = json.load(f)
+    chk("失败基线已落盘", bool(bsaved), brev or "(无 report 字段)")
+    chk("失败报告顶层 ok=false", bsaved.get("ok") is False, bsaved.get("ok"))
+    chk("失败报告 verdict 写明原因", "方向相反" in str(bsaved.get("verdict")),
+        bsaved.get("verdict"))
+    chk("失败报告 anchors=null",
+        (bsaved.get("result") or {}).get("anchors") is None,
+        (bsaved.get("result") or {}).get("anchors"))
+    chk("失败基线 result.ok=False", br.get("ok") is False, br.get("ok"))
 
     print(f"\n{'全部通过' if not fails else '失败：' + '、'.join(fails)}")
     return 0 if not fails else 1
