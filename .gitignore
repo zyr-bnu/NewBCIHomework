@@ -9,6 +9,7 @@
 /_*.js
 /_*.json
 /_*.py
+/_*.bin
 /BCIhomework/focus-monopoly/_*.txt
 *.log
 .tmp/
