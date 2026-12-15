@@ -15,7 +15,7 @@ import random
 import sys
 
 from ..acquisition.base import AttentionSample
-from ..bci.pregame import Pregame
+from ..bci.pregame import Pregame, summarize
 
 CFG = {"guide_s": 0.4, "rest_s": 3.0, "pause_s": 0.6, "mi_s": 3.0,
        "focus_s": 3.0, "warmup_s": 0.5}
@@ -94,6 +94,15 @@ def main() -> int:
         dec.get("left_rel", 0) > 0 > dec.get("right_rel", 0),
         (dec.get("left_rel"), dec.get("right_rel")))
     chk("总体可用", bool(r.get("ok")), r.get("ok"))
+
+    # 反向基线（专注段 EI 反而低于静息段）：必须判失败且不给可用锚点，
+    # 否则用 abs(gap) 造出锚点套上去就是「越专注分越低」。
+    rev = summarize([-0.5] * 20, [-0.7] * 20, 0, 0, {}, raw=True)
+    chk("EI 反向 → ok=False", rev.get("ok") is False, rev.get("ok"))
+    chk("EI 反向 → gap<0", rev.get("gap", 0) < 0, rev.get("gap"))
+    chk("EI 反向 → 不给锚点", rev.get("anchors") is None, rev.get("anchors"))
+    chk("EI 反向 → 结论点明方向", "方向相反" in str(rev.get("verdict")),
+        rev.get("verdict"))
 
     print(f"\n{'全部通过' if not fails else '失败：' + '、'.join(fails)}")
     return 0 if not fails else 1

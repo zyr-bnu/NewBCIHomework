@@ -247,15 +247,19 @@ def run(args) -> int:
     print("结论")
     print("=" * 70)
     print(f"  {res['verdict']}")
-    print(f"  建议锚点  ei_rest = {res['anchors']['rest']:+.3f}   "
-          f"ei_focus = {res['anchors']['focus']:+.3f}")
+    anc = res.get("anchors")
+    if anc:
+        print(f"  建议锚点  ei_rest = {anc['rest']:+.3f}   "
+              f"ei_focus = {anc['focus']:+.3f}")
+    else:
+        print("  未给出锚点：静息/专注方向不对或区分度不足，不能拿来定标尺。")
 
     if args.write_anchors or args.force_anchors:
-        if res.get("ok"):
+        if res.get("ok") and anc:
             p = write_anchors(res)
             print(f"\n  ✓ 已写入 {p}")
             print("    重启游戏服务后生效。")
-        elif args.force_anchors:
+        elif args.force_anchors and anc:
             p = write_anchors(res)
             print(f"\n  ⚠ 已强制写入不合格锚点：{p}")
             print("    报告里必须注明基线质量不达标。")

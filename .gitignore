@@ -7,6 +7,8 @@
 /_scratch/
 /_*.txt
 /_*.js
+/_*.json
+/_*.py
 /BCIhomework/focus-monopoly/_*.txt
 *.log
 .tmp/

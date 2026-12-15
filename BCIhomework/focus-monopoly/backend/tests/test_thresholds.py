@@ -118,6 +118,15 @@ def run() -> list[str]:
     assert abs(nz.to_score(-0.4) - FOCUS_SCORE) < 1e-6
     out.append("归一化锚点仍为 静息 40 / 专注 75")
 
+    # 11. 反向锚点会让「越专注分越低」：必须被拒绝并回落默认标称锚点
+    bad = Normalizer(ei_rest=-0.5, ei_focus=-0.7)
+    assert bad.ei_focus - bad.ei_rest >= 0.05, (bad.ei_rest, bad.ei_focus)
+    assert not bad.calibrated
+    assert bad.to_score(-1.2) < bad.to_score(0.2), "反向锚点未被拒绝"
+    lo, hi = bad.to_score(-1.5), bad.to_score(0.5)
+    assert hi > lo, f"分数未随 EI 上升：{lo} → {hi}"
+    out.append(f"反向锚点被拒：回落默认 {bad.ei_rest}/{bad.ei_focus}，分数单调递增")
+
     return out
 
 

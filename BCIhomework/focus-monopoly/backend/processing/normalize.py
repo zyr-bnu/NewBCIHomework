@@ -20,19 +20,35 @@ from dataclasses import dataclass
 REST_SCORE = 40.0
 FOCUS_SCORE = 75.0
 
+# 专注锚点必须真的高于静息锚点。合法基线经 summarize 写出的两个锚点之间
+# 至少隔着两段 margin（>=0.30），这里用更宽松的 0.05 只挡「反向 / 挤成一点」
+# 的坏值；一旦方向反了，to_score 就会变成「EI 越高分越低」。
+MIN_ANCHOR_GAP = 0.05
+
+DEFAULT_EI_REST = -1.20
+DEFAULT_EI_FOCUS = 0.20
+
 
 @dataclass
 class Normalizer:
-    ei_rest: float = -1.20
-    ei_focus: float = 0.20
+    ei_rest: float = DEFAULT_EI_REST
+    ei_focus: float = DEFAULT_EI_FOCUS
     sd_rest: float = 0.25
     sd_focus: float = 0.20
     calibrated: bool = False
 
+    def __post_init__(self) -> None:
+        # 反向锚点（ei_focus <= ei_rest）会让「越专注分越低」。宁可回落
+        # 默认标称锚点并标成未校准，也不能把反向标尺套到被试头上。
+        if (not (math.isfinite(self.ei_rest) and math.isfinite(self.ei_focus))
+                or self.ei_focus - self.ei_rest < MIN_ANCHOR_GAP):
+            self.ei_rest, self.ei_focus = DEFAULT_EI_REST, DEFAULT_EI_FOCUS
+            self.calibrated = False
+
     def to_score(self, ei: float) -> float:
         e_rest, e_focus = self.ei_rest, self.ei_focus
-        if e_focus - e_rest < 0.05:
-            e_focus = e_rest + 0.05
+        if e_focus - e_rest < MIN_ANCHOR_GAP:
+            e_focus = e_rest + MIN_ANCHOR_GAP
 
         if ei <= e_rest:
             span = max(2.0 * self.sd_rest, 0.05)

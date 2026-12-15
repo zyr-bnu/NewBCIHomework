@@ -151,9 +151,17 @@ def summarize(rest_ei: list[float], focus_ei: list[float],
     gap = focus_med - rest_med
     noise = max(rest_sd, focus_sd, 0.05)
     ratio = gap / noise
-    margin = max(0.15, 0.35 * abs(gap))
-    ei_rest = rest_med - margin
-    ei_focus = focus_med + margin
+    # 方向必须对：专注段 EI 要高于静息段。gap<=0 时以前仍用 abs(gap) 造出
+    # 「rest 锚点 < focus 锚点」的数值对，但两个中位数其实反着落位——套上去
+    # 就是静息 80 分、心算 32 分，被试看到的正是「越专注越低」。这种基线
+    # 必须判失败，并且不产出可用的 anchors。
+    ei_ok = gap > 0.0 and ratio >= 1.0
+    if ei_ok:
+        margin = max(0.15, 0.35 * gap)
+        anchors = {"rest": round(rest_med - margin, 3),
+                   "focus": round(focus_med + margin, 3)}
+    else:
+        anchors = None
 
     def rest_power(ch: str, band: str) -> float:
         return med(bands.get("rest", {}).get(ch, {}).get(band, []))
@@ -185,7 +193,7 @@ def summarize(rest_ei: list[float], focus_ei: list[float],
         block["reacted"] = bool(block.get(f"{contra}_alpha", 0.0) > 5.0 and d > 0.5)
         mi[hand] = block
 
-    ei_ok = ratio >= 1.0
+    ei_ok = gap > 0.0 and ratio >= 1.0
     mi_ok = all(mi[h]["reacted"] for h in mi) if len(mi) == 2 else False
     q_ok = bad_ratio < 0.5
 
@@ -200,6 +208,8 @@ def summarize(rest_ei: list[float], focus_ei: list[float],
 
     if not q_ok:
         verdict = "信号不足：伪迹窗过半，锚点不可用"
+    elif gap <= 0.0:
+        verdict = "EI 方向相反：专注段低于静息段（gap<0），不能定锚点"
     elif ei_ok and mi_ok:
         verdict = "基线可用：专注度可分，左右手运动想象都有对侧去同步"
     elif ei_ok:
@@ -221,7 +231,7 @@ def summarize(rest_ei: list[float], focus_ei: list[float],
         "sd_focus": round(max(focus_sd, 0.05), 3),
         "gap": round(gap, 3),
         "ratio": round(ratio, 2),
-        "anchors": {"rest": round(ei_rest, 3), "focus": round(ei_focus, 3)},
+        "anchors": anchors,
         "mi": mi,
         # 赛车 MI 解码校准：静息偏置 + 左右手相对偏侧，由同一段 C3/C4 功率算出
         "mi_decoder": decoder,
@@ -339,9 +349,9 @@ class Pregame:
                                 w_alpha=self.w_alpha, w_beta=self.w_beta)
         self.message = self.result.get("verdict", "")
 
-        # 只有真正算出锚点才落盘：失败结论也写文件会把 data/ 塞满噪声记录，
-        # 报告里反而分不清哪份是有效基线。
-        if "anchors" in self.result:
+        # 只有真正算出可用锚点（ok 且方向正确）才落盘：失败结论也写文件会把
+        # data/ 塞满噪声记录，报告里反而分不清哪份是有效基线。
+        if self.result.get("ok") and self.result.get("anchors"):
             self._write_report()
         elif self.result.get("verdict") == "有效窗太少，没形成基线":
             self.message = "基线失败：信号不足"
