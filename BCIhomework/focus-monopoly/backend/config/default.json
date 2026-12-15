@@ -75,6 +75,15 @@
     "adapt_lo": 25.0,
     "adapt_hi": 97.0
   },
+  "fixed_standard": {
+    "_note": "基线未通过（或想先试玩）时的固定标准：不依赖本次基线，固定锚点与阈值按 default.json 里处理链的默认标称值。只在本局内存生效、不写回 local.json；界面与状态会明确标为「固定标准（未校准）」。",
+    "ei_rest": -1.2,
+    "ei_focus": 0.2,
+    "sd_rest": 0.25,
+    "sd_focus": 0.2,
+    "enter": 62.4,
+    "exit": 56.8
+  },
   "calibration": {
     "_note": "spec 为 60 s 静息 + 90 s 专注；demo 缩短到 8 + 10 秒，保持流程可演示。",
     "enabled": false,

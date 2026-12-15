@@ -414,6 +414,8 @@
   .holdbar{width:560px;height:10px;border-radius:5px;background:#222a38;overflow:hidden;border:1px solid #2b3444;}
   .holdbar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#3fae74,#8fd6ab);transition:width .12s linear;}
   .mgfoot{font-size:11px;color:var(--dim2);}
+  .mgsrcbar{display:flex;gap:8px;align-items:center;font-size:11px;color:var(--dim2);}
+  .mgsrcbar .btn{padding:3px 10px;font-size:11px;}
   .mgresult{
     display:flex;flex-direction:column;align-items:center;gap:8px;
     padding:6px 0 2px;
@@ -1015,6 +1017,7 @@ function paintRoll(game, bci, eeg){
   const tx = bci.th_exit == null ? 56.8 : bci.th_exit;
   // 阈值来源：基线定的写「基线固定」，沿用上次的写「固定」，没量过基线就明说
   const thSrc = bci.th_source === "baseline" ? "阈值·基线固定"
+              : bci.th_source === "fixed_standard" ? "阈值·固定标准（未校准）"
               : bci.th_source === "fixed"    ? "阈值·固定"
               : bci.th_source === "adaptive" ? "阈值·自适应"
               : "阈值·默认";
@@ -1167,6 +1170,14 @@ function bindModal(){
         post("/api/start", {rounds: selRounds});
         return;
       }
+      if(act === "fixed_start"){
+        if(ri){
+          const v = parseInt(ri.value, 10);
+          selRounds = clamp(isFinite(v) ? v : selRounds, 10, 99);
+        }
+        post("/api/start", {rounds: selRounds, fixed: true});
+        return;
+      }
       if(act === "newgame"){ post("/api/reset", {}); return; }
       const idx = b.dataset.idx == null ? undefined : Number(b.dataset.idx);
       post("/api/action", idx == null ? {type:act} : {type:act, idx:idx});
@@ -1268,9 +1279,14 @@ function modalSetup(game){
      免得玩家点了没反应。基线就绪时显示它是几分钟前量的、阈值是多少。 */
   const bl = (S && S.bci && S.bci.baseline) || null;
   const ready = !!(bl && bl.ready);
+  const fixedMode = !!(bl && bl.mode === "fixed");
   const mustBase = !!(bl && bl.required && !bl.ready);
   let tip;
-  if(ready){
+  if(ready && fixedMode){
+    tip = '<div class="mhint" style="margin-top:6px;color:#d9a441">'
+      + '固定标准（未校准）：θ进 <b>' + Math.round(bl.enter) + '</b> · θ出 <b>'
+      + Math.round(bl.exit) + '</b>，本局固定不变；建议稍后重做基线。</div>';
+  }else if(ready){
     const mins = Math.round((bl.age_s || 0) / 60);
     tip = '<div class="mhint" style="margin-top:6px;color:#4f9c72">'
       + '基线已就绪（' + (mins < 1 ? "刚刚" : mins + " 分钟前") + '）：θ进 <b>'
@@ -1278,8 +1294,7 @@ function modalSetup(game){
       + '</b>，本局固定不变。</div>';
   }else if(mustBase){
     tip = '<div class="mhint" style="margin-top:6px;color:#c8544d">'
-      + '这一局还没有基线。真机模式下阈值必须由当次基线决定，'
-      + '请先走完一次基线测量（静息 → 运动想象 → 心算）。</div>';
+      + '这一局还没有通过的基线。可以重做一次基线，或先用「固定标准」试玩（未校准）。</div>';
   }else{
     tip = '<div class="mhint" style="margin-top:6px;color:#8d95a8">'
       + '开局前先做一次基线：静息 → 运动想象（左/右）→ 心算。<br>'
@@ -1290,7 +1305,8 @@ function modalSetup(game){
     ? '<button class="btn primary" data-act="start_game">开始对局</button>'
       + '<button class="btn" data-act="pregame">重做基线</button>'
     : '<button class="btn primary" data-act="pregame">开始基线测量</button>'
-      + (mustBase ? '' : '<button class="btn" data-act="skip_pregame">跳过，直接开局</button>');
+      + (mustBase ? '<button class="btn" data-act="fixed_start">用固定标准开局（未校准）</button>'
+                  : '<button class="btn" data-act="skip_pregame">跳过，直接开局</button>');
 
   return '<div class="mtitle">专注力大富翁 · 北京</div>'
     + '<div class="msub">这一局打多少回合？</div>'
@@ -1435,6 +1451,9 @@ function buildMini(mg){
       +   '<div class="car" id="mgCar">▲</div>'
       + '</div>'
       + '<div class="mgprog"><i id="mgProg"></i></div>'
+      + '<div class="mgsrcbar"><span>操作</span>'
+      +   '<button class="btn" data-mgsrc="eeg">脑机解码</button>'
+      +   '<button class="btn" data-mgsrc="keys">键盘 ← →</button></div>'
       + '<div class="mgfoot" id="mgFoot"></div>';
     mgEls.track = $("track"); mgEls.car = $("mgCar");
     mgEls.prompt = $("mgPrompt"); mgEls.fb = $("mgFb");
@@ -1452,6 +1471,9 @@ function buildMini(mg){
       + '</div>'
       + '<div class="forceline" id="tugForce"></div>'
       + '<div class="holdbar"><i id="tugHold"></i></div>'
+      + '<div class="mgsrcbar"><span>操作</span>'
+      +   '<button class="btn" data-mgsrc="eeg">脑机解码</button>'
+      +   '<button class="btn" data-mgsrc="keys">键盘 空格</button></div>'
       + '<div class="mgfoot" id="mgFoot"></div>';
     mgEls.knot = $("tugKnot"); mgEls.zone = $("tugZone");
     mgEls.hold = $("tugHold"); mgEls.force = $("tugForce"); mgEls.foot = $("mgFoot");
@@ -1459,9 +1481,21 @@ function buildMini(mg){
     mgEls.zone.style.left = ((mg.target + 1) / 2 * 100) + "%";
     mgEls.zone.style.right = "0";
   }
+  card.querySelectorAll("[data-mgsrc]").forEach(b => {
+    b.onclick = () => post("/api/mg_source", {source: b.dataset.mgsrc});
+  });
+}
+
+function paintMgSrc(src){
+  const card = $("mgCard");
+  if(!card) return;
+  card.querySelectorAll("[data-mgsrc]").forEach(b => {
+    b.classList.toggle("primary", b.dataset.mgsrc === (src || "eeg"));
+  });
 }
 
 function drawRace(mg){
+  paintMgSrc(mg.source);
   const W = 360, laneW = W / (mg.lanes || 3);
   mgEls.car.style.left = ((mg.lane + 0.5) * laneW) + "px";
 
@@ -1524,6 +1558,7 @@ function drawRace(mg){
 }
 
 function drawTug(mg){
+  paintMgSrc(mg.source);
   const pct = (clamp(mg.pos, -1, 1) + 1) / 2 * 100;
   mgEls.knot.style.left = pct + "%";
   mgEls.hold.style.width = clamp(mg.hold / (mg.holdNeed || 5) * 100, 0, 100) + "%";
@@ -1683,7 +1718,9 @@ function pgResultHtml(pg, steps){
     + body
     + '<div class="pgbtnrow">'
     +   '<button class="btn" data-act="pg_restart">重做</button>'
-    +   '<button class="btn primary" data-act="pg_start">' + (okRaw ? "进入对局" : "仍要开局") + '</button>'
+    +   (okRaw
+         ? '<button class="btn primary" data-act="pg_start">进入对局</button>'
+         : '<button class="btn primary" data-act="pg_fixed">用固定标准开局（未校准）</button>')
     + '</div>';
 }
 
@@ -1693,6 +1730,7 @@ function bindPregame(){
       const act = b.dataset.act;
       if(act === "pg_restart") post("/api/pregame", {action: "start"});
       else if(act === "pg_start") post("/api/start", {rounds: selRounds});
+      else if(act === "pg_fixed") post("/api/start", {rounds: selRounds, fixed: true});
     };
   });
 }

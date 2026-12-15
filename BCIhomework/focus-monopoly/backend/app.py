@@ -23,9 +23,10 @@
     GET  /api/events          SSE 快照流
     POST /api/hold            空格按下 / 松开
     POST /api/mg              小游戏输入（方向键 / 空格）
+    POST /api/mg_source       小游戏操作切换（eeg / keys：对局中可随时换键盘）
     POST /api/abort           主动放弃本次检定
     POST /api/action          买入 / 升级 / 变卖 / 接受小游戏 / 结束回合
-    POST /api/start           开局（带所选回合数）
+    POST /api/start           开局（带所选回合数；fixed=true 用固定标准先玩）
     GET  /api/log             完整对局记录（事件栏旁边的「全部记录」用）
     POST /api/calibrate       开始 / 取消校准
     POST /api/pregame         开局前基线：开始 / 跳过
@@ -135,6 +136,9 @@ class Session:
         # 本次进程内真正跑完并通过质量闸门的基线。阈值只能由它决定——
         # local.json 里残留的 fixed_* 是上一局的值，不能悄悄当成这一局的。
         self._baseline: Optional[dict] = None
+        # 固定标准先玩：不依赖基线，锚点与阈值取 fixed_standard 配置；
+        # 只对当前这一局生效，重做基线成功或重置后自动清除。
+        self._fixed_play = False
         self._mg_logged = False
 
         self.a = 35.0
@@ -168,8 +172,12 @@ class Session:
         # 小游戏：引擎只负责「什么时候开始 / 什么时候结算」，玩法本身
         # 由 backend/minigames 里的对象驱动，两边通过 phase 交接。
         self.mg_cfg = _clean(cfg.get("minigame", {}) or {})
+        self.fixed_cfg = dict(cfg.get("fixed_standard", {}) or {})
         self.minigame: Optional[minigames.MiniGame] = None
         self.mg_source = "eeg" if getattr(self.provider.adapter, "kind", "index") == "raw" else "keys"
+        # 键盘按住状态独立于设备适配器：真机（raw）没有 set_holding，
+        # 但小游戏切键盘时仍要能用空格操作（拔河）。
+        self.key_holding = False
 
         self.engine = self._new_engine()
 
@@ -559,14 +567,23 @@ class Session:
         # 任何一条不通过都意味着「本次没有可用基线」，必须把上一局的作废，
         # 否则后面开局会拿着一套旧锚点当新基线用。
         self._baseline = None
+        self._fixed_play = False
         if not r or r.get("mode") != "raw":
             self.toast("基线流程结束（模拟源，未写入锚点）", "warn")
             return
 
         anchors = r.get("anchors") or {}
-        if not anchors or not r.get("quality_ok", False):
+        # 必须同时满足：伪迹不过半（quality_ok）且 EI 真的可分（ok）。
+        # 只看 quality_ok 会把「两者都偏弱」的基线也当成合格写进阈值。
+        if not anchors or not r.get("quality_ok", False) or not r.get("ok", False):
+            self.mi_decoder.set_calibration(None)
+            self.mi_state = self.mi_decoder.state
+            try:
+                settings.update_local({"mi": {"calib": None}})
+            except Exception:                 # noqa: BLE001
+                traceback.print_exc()
             self.toast(f"基线未通过：{r.get('verdict', '信号不足')}；"
-                       f"重做一次基线才能开局", "warn")
+                       f"可重做基线，或用「固定标准」先玩（未校准）", "warn")
             return
 
         ei_rest = float(anchors["rest"])
@@ -629,7 +646,12 @@ class Session:
             else:
                 self.mi_decoder.set_calibration(None)
                 settings.update_local({"mi": {"calib": None}})
-                self.toast("运动想象基线样本不足，赛车解码退回默认方向", "warn")
+                why = {"weak_mi_response": "左右手反应不足",
+                       "small_separation": "左右手偏侧比分不开",
+                       "insufficient_windows": "基线样本不足"}.get(
+                           str(dec.get("reason", "")), "校准不可用")
+                self.toast(f"运动想象校准未写入（{why}）：赛车 EEG 解码退回默认方向，"
+                           f"也可在赛车中切键盘", "warn")
             self.mi_state = self.mi_decoder.state
         except Exception:                     # noqa: BLE001
             traceback.print_exc()
@@ -833,7 +855,7 @@ class Session:
             "source": self.mg_source,
             "a": self.a,
             "sqi": self.sqi,
-            "hold": bool(getattr(self.adapter, "holding", False)),
+            "hold": bool(self.key_holding or getattr(self.adapter, "holding", False)),
             "mi": self.mi_state,              # 运动想象解码方向与证据分数（赛车用）
             "a_ref": float(self.fsm.th_enter if self.fsm.th_enter else self.base_enter),
         }
@@ -934,14 +956,27 @@ class Session:
         op = cmd.get("op")
 
         if op == "hold":
+            on = bool(cmd.get("holding"))
+            self.key_holding = on
             fn = getattr(self.adapter, "set_holding", None)
             if callable(fn):
-                fn(bool(cmd.get("holding")))
+                fn(on)
 
         elif op == "mg":
             mg = self.minigame
             if mg is not None and not mg.finished:
                 mg.command(dict(cmd.get("cmd") or {}))
+
+        elif op == "mg_source":
+            src = str(cmd.get("source", "") or "").lower()
+            if src not in ("eeg", "keys"):
+                return
+            self.mg_source = src
+            mg = self.minigame
+            if mg is not None and not mg.finished:
+                mg.source = src
+            self.toast("小游戏输入已切换为键盘操作" if src == "keys"
+                       else "小游戏输入已切换为脑机解码", "info")
 
         elif op == "arm":
             self._arm()
@@ -967,6 +1002,7 @@ class Session:
                     return
                 self.pregame.start()
                 self._pg_applied = False
+                self._fixed_play = False
                 self.armed = False
                 self.fsm.reset()
                 self.toast("基线测量开始：静息 → 运动想象 → 心算，全程别说话", "ok")
@@ -995,7 +1031,7 @@ class Session:
             self._game_action(cmd)
 
         elif op == "start_game":
-            self._start_game(cmd.get("rounds"))
+            self._start_game(cmd.get("rounds"), fixed=bool(cmd.get("fixed")))
 
         elif op == "reset":
             self._reset()
@@ -1011,6 +1047,8 @@ class Session:
             return True, ""
         th = self.cfg.get("thresholds", {}) or {}
         if not th.get("require_baseline", True):
+            return True, ""
+        if self._fixed_play:
             return True, ""
         b = self._baseline
         if b is None:
@@ -1028,12 +1066,23 @@ class Session:
         required = bool(raw and th.get("require_baseline", True))
         reuse = bool(th.get("reuse_baseline_across_games", False))
         if b is None:
-            return {"ready": False, "required": required, "at": None,
-                    "age_s": None, "enter": None, "exit": None, "used": 0,
+            if self._fixed_play:
+                f = self.fixed_cfg
+                return {
+                    "ready": True, "required": required, "mode": "fixed",
+                    "fixed": True, "at": None, "age_s": None,
+                    "enter": float(f.get("enter", 62.4)),
+                    "exit": float(f.get("exit", 56.8)),
+                    "used": 0, "reuse": reuse,
+                }
+            return {"ready": False, "required": required, "mode": "none",
+                    "fixed": False, "at": None, "age_s": None,
+                    "enter": None, "exit": None, "used": 0,
                     "reuse": reuse}
         return {
             "ready": bool(reuse or b.get("used", 0) < 1),
             "required": required,
+            "mode": "baseline", "fixed": False,
             "at": round(b["at"], 1),
             "age_s": round(max(0.0, time.time() - b["at"]), 1),
             "enter": b["enter"], "exit": b["exit"],
@@ -1041,11 +1090,41 @@ class Session:
             "reuse": reuse,
         }
 
-    def _start_game(self, rounds) -> None:
+    def _apply_fixed_standard(self) -> None:
+        """基线未通过时用固定标准先玩（未校准，只在本局内存生效）。"""
+        f = self.fixed_cfg
+        ei_rest = float(f.get("ei_rest", -1.2))
+        ei_focus = float(f.get("ei_focus", 0.2))
+        sd_rest = float(f.get("sd_rest", 0.25))
+        sd_focus = float(f.get("sd_focus", 0.2))
+        enter = float(f.get("enter", 62.4))
+        exit_ = float(f.get("exit", 56.8))
+        try:
+            from .processing.normalize import Normalizer
+            proc = getattr(self.provider, "processor", None)
+            if proc is not None:
+                proc.normalizer = Normalizer(ei_rest=ei_rest, ei_focus=ei_focus,
+                                             sd_rest=sd_rest, sd_focus=sd_focus)
+        except Exception:                     # noqa: BLE001
+            traceback.print_exc()
+        self.base_enter, self.base_exit = enter, exit_
+        self.adapt_enter, self.adapt_exit = enter, exit_
+        self.fsm.set_thresholds(enter, exit_)
+        self._th_source = "fixed_standard"
+        self._fixed_play = True
+        self._baseline = None
+        self.mi_decoder.set_calibration(None)
+        self.mi_state = self.mi_decoder.state
+        self.toast(f"已切到固定标准（未校准）：θ进 {enter:.0f} · θ出 {exit_:.0f}。"
+                   f"本局可用键盘玩小游戏，建议之后再重做一次基线", "warn")
+
+    def _start_game(self, rounds, fixed: bool = False) -> None:
         """开局：确定回合数并离开 SETUP。回合数由玩家手输，10–99。"""
         if self.pregame.active:
             self.toast("基线测量还没做完，先跟着屏幕走完再开局", "warn")
             return
+        if fixed:
+            self._apply_fixed_standard()
         ok, why = self._baseline_gate()
         if not ok:
             self.toast(why, "warn")
@@ -1099,6 +1178,8 @@ class Session:
         self.engine = self._new_engine()
         self.minigame = None
         self._mg_logged = False
+        self._fixed_play = False
+        self.key_holding = False
         self.armed = False
         self.fatigue = Fatigue(**_clean(self.cfg["fatigue"]))
         # 阈值仍是「锚点 × 比例」的函数，锚点没变，算出来的数自然一致；
@@ -1274,12 +1355,15 @@ class Handler(BaseHTTPRequestHandler):
             s.cmds.put({"op": "arm" if body.get("on", True) else "disarm"})
         elif p == "/api/mg":
             s.cmds.put({"op": "mg", "cmd": body if isinstance(body, dict) else {}})
+        elif p == "/api/mg_source":
+            s.cmds.put({"op": "mg_source", "source": body.get("source", "")})
         elif p == "/api/abort":
             s.cmds.put({"op": "abort"})
         elif p == "/api/action":
             s.cmds.put({"op": "action", "type": body.get("type"), "idx": body.get("idx")})
         elif p == "/api/start":
-            s.cmds.put({"op": "start_game", "rounds": body.get("rounds")})
+            s.cmds.put({"op": "start_game", "rounds": body.get("rounds"),
+                        "fixed": bool(body.get("fixed"))})
         elif p == "/api/calibrate":
             s.cmds.put({"op": "calibrate", "action": body.get("action", "start")})
         elif p == "/api/pregame":

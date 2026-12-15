@@ -188,6 +188,15 @@ def summarize(rest_ei: list[float], focus_ei: list[float],
     mi_ok = all(mi[h]["reacted"] for h in mi) if len(mi) == 2 else False
     q_ok = bad_ratio < 0.5
 
+    # MI 校准再加一道门：只有左右手都出现对侧去同步、且两段偏侧比确实分得开，
+    # 才把当次基线学到的方向交给赛车；否则明确标成不可用，不拿噪声定方向。
+    decoder = calibrate_from_bands(bands)
+    if decoder.get("ready"):
+        if not mi_ok:
+            decoder = {**decoder, "ready": False, "reason": "weak_mi_response"}
+        elif float(decoder.get("half_sep", 0.0) or 0.0) < 0.03:
+            decoder = {**decoder, "ready": False, "reason": "small_separation"}
+
     if not q_ok:
         verdict = "信号不足：伪迹窗过半，锚点不可用"
     elif ei_ok and mi_ok:
@@ -214,7 +223,7 @@ def summarize(rest_ei: list[float], focus_ei: list[float],
         "anchors": {"rest": round(ei_rest, 3), "focus": round(ei_focus, 3)},
         "mi": mi,
         # 赛车 MI 解码校准：静息偏置 + 左右手相对偏侧，由同一段 C3/C4 功率算出
-        "mi_decoder": calibrate_from_bands(bands),
+        "mi_decoder": decoder,
         "verdict": verdict,
     }
 
