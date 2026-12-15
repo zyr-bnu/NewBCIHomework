@@ -1692,10 +1692,13 @@ function pgResultHtml(pg, steps){
     body = '<div class="pgverdict">' + esc(r.verdict || "已跑完流程") + '</div>'
       + (r.detail ? '<div class="pghint" style="min-height:0">' + esc(r.detail) + '</div>' : '');
   }else if(!okRaw){
+    const reverse = (r.verdict || "").indexOf("方向相反") >= 0;
     body = '<div class="pgverdict bad">' + esc(r.verdict || "基线未通过") + '</div>'
       + (r.detail ? '<div class="pghint" style="min-height:0">' + esc(r.detail) + '</div>' : '')
-      + '<div class="pgtip">先看接触质量：多路同时顶到满量程，多半是参考 / GND 没接好；'
-      + '只有一路没信号，是那个电极没贴上。</div>';
+      + '<div class="pgtip">' + (reverse
+          ? '这次静息段 EI 高于专注段，不能用来定标尺。先确认接触与参考电极；静息段闭眼放松，专注段睁眼连续减 7（真的心算）。若仍反向，请重做基线。'
+          : '先看接触质量：多路同时顶到满量程，多半是参考 / GND 没接好；只有一路没信号，是那个电极没贴上。')
+      + '</div>';
   }else{
     const L = (r.mi || {}).left || {}, R = (r.mi || {}).right || {};
     const cell = (k, v) => '<div><span>' + k + '</span><b>' + v + '</b></div>';
@@ -1713,7 +1716,7 @@ function pgResultHtml(pg, steps){
   }
 
   return '<div class="pgsteps">' + steps + '</div>'
-    + '<div class="pgtag">基线完成 · ' + (r.mode === "raw" ? "已写入锚点" : "未写入锚点") + '</div>'
+    + '<div class="pgtag">基线完成 · ' + (okRaw ? "已写入锚点" : "未写入锚点") + '</div>'
     + '<div class="pgtitle">' + (okRaw ? "基线通过" : "基线结果") + '</div>'
     + body
     + '<div class="pgbtnrow">'
